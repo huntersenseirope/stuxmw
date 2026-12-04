@@ -1,0 +1,3457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MT5AutoTrader — MT5 自动交易</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #1a2129; --panel2: #222b36; --border: #2d3948;
+    --text: #d8e1ea; --muted: #8a98a8; --accent: #4da3ff; --green: #2ecc71;
+    --red: #e74c3c; --yellow: #f1c40f; --orange: #e67e22;
+    --accent-rgb: 77,163,255; --accent-ink: #071421;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.6 "Microsoft YaHei", "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 18px; }
+  header h1 span { color: var(--accent); }
+  .pill { padding: 3px 12px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+  .pill.ok { background: rgba(46,204,113,.15); color: var(--green); }
+  .pill.bad { background: rgba(231,76,60,.15); color: var(--red); }
+  .pill.warn { background: rgba(241,196,15,.15); color: var(--yellow); }
+  .pill.gray { background: rgba(138,152,168,.15); color: var(--muted); }
+  #clock { margin-left: auto; color: var(--muted); font-size: 12px; }
+  nav { display: flex; gap: 4px; padding: 8px 20px 0; background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  nav button { background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 16px; font-size: 14px; cursor: pointer; }
+  nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  nav button:hover { color: var(--text); }
+  main { padding: 20px; max-width: 1280px; margin: 0 auto; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .grid { display: grid; gap: 14px; }
+  .grid.cols2 { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+  .grid.cols3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .chart-grid { grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr); align-items: start; }
+  .chart-grid > *, #tab-training .grid > *, #tab-strategies .grid > * { min-width: 0; }
+  .chart-trade-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 6px 0 10px; font-size: 12px; color: var(--muted); }
+  .chart-trade-key label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
+  .chart-trade-key span { white-space: nowrap; }
+  .chart-trade-key .buy { color: #4c8dff; }
+  .chart-trade-key .sell { color: #ff9800; }
+  .chart-trade-key .win { color: #26a69a; }
+  .chart-trade-key .loss { color: #ef5350; }
+  .training-column { display: grid; gap: 14px; align-content: start; }
+  .training-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0; }
+  .training-fields label { display: grid; gap: 4px; min-width: 0; color: var(--muted); }
+  /* (0,1,2) 高于全局 input[type=text] 的 (0,1,1)：确保 100% 宽度不被 min-width:220px 反超 */
+  .training-fields label input, .training-fields label select { width: 100%; min-width: 0; }
+  #tr-file, #cfg-datadir { flex: 1 1 180px; width: 100%; min-width: 0; max-width: 100%; }
+  #tab-training .hint, #tab-training .data-meta { overflow-wrap: anywhere; }
+  @media (max-width: 1000px) { .chart-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) { .training-fields { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .card h3 { font-size: 14px; color: var(--accent); margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 6px 0; flex-wrap: wrap; }
+  .row label { min-width: 110px; color: var(--muted); }
+  .kv { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--border); }
+  .kv:last-child { border-bottom: none; }
+  .kv .k { color: var(--muted); }
+  input, select { background: var(--panel2); border: 1px solid var(--border); color: var(--text); border-radius: 5px; padding: 6px 10px; font-size: 13px; }
+  input[type=number] { width: 110px; }
+  input[type=text] { min-width: 220px; }
+  button.btn { background: var(--accent); border: none; color: #fff; border-radius: 5px; padding: 7px 16px; cursor: pointer; font-size: 13px; }
+  button.btn:hover { filter: brightness(1.15); }
+  button.btn:disabled { opacity: .45; cursor: not-allowed; }
+  button.btn.danger { background: var(--red); }
+  button.btn.green { background: var(--green); color: #08240f; }
+  button.btn.ghost { background: var(--panel2); border: 1px solid var(--border); }
+  button.btn.small { padding: 4px 10px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: normal; }
+  tr:hover td { background: rgba(var(--accent-rgb),.05); }
+  pre.log { background: #0a0e12; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font: 12px/1.5 Consolas, monospace; max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  pre.log .lv-INFO { color: #cfd8e3; }
+  pre.log .lv-SUCCESS { color: #4fd08a; }
+  pre.log .lv-WARNING { color: #e7c66b; }
+  pre.log .lv-ERROR, pre.log .lv-CRITICAL { color: #ff6b6b; }
+  pre.log .lv-DEBUG, pre.log .lv-TRACE { color: #7d8a99; }
+  .msg { padding: 8px 12px; border-radius: 6px; margin: 8px 0; display: none; font-size: 13px; }
+  .msg.ok { display: block; background: rgba(46,204,113,.12); color: var(--green); }
+  .msg.err { display: block; background: rgba(231,76,60,.12); color: var(--red); }
+  .hint { color: var(--muted); font-size: 12px; }
+  .section-note { background: rgba(var(--accent-rgb),.08); border-left: 3px solid var(--accent); color: var(--text); padding: 9px 12px; border-radius: 4px; margin: 0 0 14px; font-size: 13px; }
+  .step { display: flex; gap: 10px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .step:last-child { border-bottom: none; }
+  .step-num { flex: 0 0 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #071421; font-weight: 700; text-align: center; line-height: 26px; }
+  .step-body { min-width: 0; flex: 1; }
+  .step-title { font-weight: 600; margin-bottom: 6px; }
+  .field-help { color: var(--muted); font-size: 12px; margin: 2px 0 0 120px; }
+  .data-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .data-meta span { background: var(--panel2); border: 1px solid var(--border); color: var(--muted); border-radius: 4px; padding: 3px 8px; font-size: 12px; }
+  .progress-wrap { height: 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: 5px; overflow: hidden; margin: 10px 0 6px; }
+  .progress-bar { height: 100%; width: 0; background: var(--green); transition: width .3s ease; }
+  .status-line { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+  .danger-note { background: rgba(231,76,60,.10); border: 1px solid rgba(231,76,60,.35); color: #f4aaa3; padding: 9px 12px; border-radius: 5px; font-size: 12px; margin-top: 10px; }
+  .mode-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mode-step { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; margin-top: 9px; }
+  .mode-step strong { color: var(--text); }
+  .mode-step .step-num { flex-basis: 22px; height: 22px; line-height: 22px; font-size: 12px; }
+  @media (max-width: 760px) { .grid.cols2 { grid-template-columns: 1fr; } .field-help { margin-left: 0; } }
+  .long { color: var(--green); font-weight: bold; }
+  .short { color: var(--red); font-weight: bold; }
+  .flat { color: var(--muted); font-weight: bold; }
+  .score { color: var(--yellow); }
+  .breakeven-table td input { width: 90px; }
+  #overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.65); z-index: 50; align-items: center; justify-content: center; }
+  #overlay .box { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 24px; max-width: 460px; }
+  #overlay .box h3 { margin-bottom: 10px; }
+  #overlay .box p { margin-bottom: 16px; }
+  .charts img { max-width: 100%; border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; }
+  #qb-dialog { width: min(960px, calc(100vw - 24px)); max-height: 90vh; margin: auto; padding: 0; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: auto; }
+  #qb-dialog::backdrop { background: rgba(0,0,0,.65); }
+  #qb-dialog .card { border: 0; margin: 0; box-shadow: none; }
+  #qb-dialog h3 { margin: 0; }
+  #qb-dialog .qb-header { justify-content: space-between; margin-bottom: 12px; }
+  #qb-dialog .qb-wrap { overflow-wrap: anywhere; }
+  #qb-dialog .stat .v { overflow-wrap: anywhere; }
+  #qb-chart { display: block; width: 100%; height: 300px; margin: 10px 0 4px; background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; }
+  #qb-progress { width: 100%; height: 10px; accent-color: var(--accent); }
+  #qb-notes { padding-left: 20px; margin: 8px 0; }
+  #qb-error { white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 600px) { #qb-dialog .card { padding: 12px; } #qb-chart { height: 280px; } }
+  .spin { display: inline-block; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* ═══ 界面美化覆盖层（2026-09-13）：仅覆盖上面同优先级规则 ═══ */
+  body { background: radial-gradient(1200px 500px at 20% -10%, rgba(var(--accent-rgb),.08), transparent 60%),
+                    radial-gradient(1000px 400px at 100% 0%, rgba(46,204,113,.05), transparent 55%), var(--bg); }
+  header { background: linear-gradient(180deg, rgba(23,29,38,.98), rgba(19,24,31,.98)); box-shadow: 0 1px 0 rgba(var(--accent-rgb),.12); }
+  header h1 { letter-spacing: .5px; }
+  nav { padding-top: 4px; gap: 2px; }
+  nav button { border-radius: 8px 8px 0 0; padding: 9px 18px; font-size: 13.5px; transition: background .15s, color .15s; }
+  nav button:hover { background: rgba(var(--accent-rgb),.08); }
+  nav button.active { background: rgba(var(--accent-rgb),.10); font-weight: 600; }
+  main { padding: 22px; }
+  .card { border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.25); transition: border-color .15s; }
+  .card:hover { border-color: rgba(var(--accent-rgb),.35); }
+  .card h3 { display: flex; align-items: center; gap: 8px; font-size: 13.5px; letter-spacing: .5px; }
+  .card h3::before { content: ""; width: 3px; height: 14px; border-radius: 2px; background: linear-gradient(180deg, var(--accent), rgba(var(--accent-rgb),.35)); }
+  button.btn { border-radius: 7px; font-weight: 600; transition: filter .12s, transform .06s; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  button.btn:active { transform: translateY(1px); }
+  button.btn.ghost { box-shadow: none; }
+  button.btn.ghost:hover { border-color: var(--accent); color: var(--accent); }
+  input, select { border-radius: 7px; transition: border-color .12s, box-shadow .12s; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(var(--accent-rgb),.18); }
+  :is(button, input, select, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  tbody tr { transition: background .1s; }
+  .progress-wrap { height: 8px; border-radius: 4px; }
+  .progress-bar { background: linear-gradient(90deg, #2ecc71, #4da3ff); }
+  .kv { padding: 5px 0; }
+  .kv:hover .k { color: var(--text); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #2a3542; border-radius: 5px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: #3a4859; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  .ctx-btn, #sr-ctx-menu button { text-align: left; }
+  /* ═══ 外观设置（2026-09-13）：背景图片 / 玻璃质感 / 工具条位置 ═══ */
+  #bg-dim-layer { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 0; }
+  header, #shell { position: relative; z-index: 1; }
+  #shell { display: block; }
+  #nav-min { display: none; }
+  /* 左侧工具条：通天整条（fixed 全高），底部可收起成窄条 */
+  html.ui-nav-left nav {
+    position: fixed; left: 0; top: var(--hdr-h, 57px); bottom: 0; width: 150px; z-index: 2;
+    flex-direction: column; flex-wrap: nowrap; gap: 3px; padding: 12px 8px;
+    border-bottom: none; border-right: 1px solid var(--border);
+    overflow-y: auto; overflow-x: hidden;
+  }
+  html.ui-nav-left nav button { text-align: left; width: 100%; flex: 0 0 auto; border-bottom: none; border-radius: 0 18px 18px 0; padding: 10px 14px; }
+  html.ui-nav-left nav button.active { border-bottom: none; }
+  html.ui-nav-left #nav-min { display: block; margin-top: auto; border-top: 1px solid var(--border); padding-top: 10px; }
+  html.ui-nav-left main { margin-left: 166px; max-width: none; }
+  @media (min-width: 901px) {
+    html.ui-nav-left.ui-nav-min nav { width: 46px; padding: 12px 4px; }
+    html.ui-nav-left.ui-nav-min main { margin-left: 62px; }
+    html.ui-nav-left.ui-nav-min nav button { font-size: 0; text-align: center; padding: 10px 0; border-radius: 8px; }
+    html.ui-nav-left.ui-nav-min nav button::after { content: attr(data-short); font-size: 13px; }
+  }
+  @media (max-width: 900px) {
+    html.ui-nav-left nav { position: static; width: auto; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); }
+    html.ui-nav-left nav button { width: auto; border-radius: 8px 8px 0 0; }
+    html.ui-nav-left main { margin-left: 0; }
+    html.ui-nav-left #nav-min { display: none; }
+  }
+  html { --ui-blur: 14px; }
+  html.ui-glass header, html.ui-glass nav, html.ui-glass .card, html.ui-glass #overlay .box {
+    background: rgba(21,27,35,.66);
+    backdrop-filter: blur(var(--ui-blur)) saturate(1.35);
+    -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(1.35);
+    transform: translateZ(0);   /* 提升为独立合成层：修悬停时毛玻璃闪黑线 */
+  }
+  html.ui-glass .card, html.ui-glass tbody tr { transition: none; }
+  html.ui-glass pre.log { background: rgba(7,10,14,.6); }
+  html.ui-glass input, html.ui-glass select, html.ui-glass .stat { background: rgba(34,43,54,.72); }
+  /* 材质仅由 CSS 模拟：Mica 风格不使用系统桌面采样，也不需要实时模糊。 */
+  html.ui-mica header, html.ui-mica nav, html.ui-mica .card, html.ui-mica #overlay .box {
+    background: linear-gradient(135deg, rgba(var(--accent-rgb),.12), transparent 70%), #1a2129;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  html.ui-solid header, html.ui-solid nav, html.ui-solid .card, html.ui-solid #overlay .box {
+    background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  #tab-strategies .grid { grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); }
+  .strategy-table-wrap { max-width: 100%; overflow-x: auto; }
+  .strategy-table { table-layout: fixed; min-width: 620px; }
+  .strategy-table th { white-space: nowrap; }
+  .strategy-table td { overflow-wrap: anywhere; vertical-align: top; }
+  .btn-col { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .btn-col .btn { width: 100%; white-space: nowrap; }
+  #bind-strategy, #bind-symbol { min-width: 0; max-width: 100%; }
+  #bind-strategy { flex: 1 1 240px; }
+  #bind-list td { overflow-wrap: anywhere; }
+  @media (max-width: 1400px) { #tab-strategies .grid { grid-template-columns: minmax(0, 1fr); } }
+  /* 渐变材质：深色渐变底 + 强调色泛光，卡片带轻微内高光；无模糊，开销低 */
+  html.ui-gradient body { background:
+      radial-gradient(900px 420px at 12% -6%, rgba(var(--accent-rgb),.16), transparent 55%),
+      radial-gradient(1100px 520px at 98% 2%, rgba(46,204,113,.07), transparent 55%),
+      linear-gradient(168deg, #0c111b 0%, #101a26 46%, #0a141d 100%) fixed; }
+  html.ui-gradient header, html.ui-gradient nav, html.ui-gradient .card, html.ui-gradient #overlay .box {
+    background: linear-gradient(180deg, rgba(27,36,49,.94), rgba(15,21,30,.96)); }
+  html.ui-gradient .card { border-color: rgba(var(--accent-rgb),.24);
+    box-shadow: 0 4px 18px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.05); }
+  html.ui-gradient input, html.ui-gradient select, html.ui-gradient .stat { background: rgba(13,19,28,.88); }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    html.ui-glass header, html.ui-glass nav, html.ui-glass .card, html.ui-glass #overlay .box { background: var(--panel); }
+  }
+  button.btn:not(.danger):not(.green):not(.ghost), .step-num { color: var(--accent-ink); }
+  .progress-bar { background: linear-gradient(90deg, var(--green), var(--accent)); }
+  input[type=color] { width: 64px; height: 34px; padding: 3px; cursor: pointer; }
+  input[type=checkbox], input[type=range] { accent-color: var(--accent); }
+  html.ui-paused *, html.ui-paused *::before, html.ui-paused *::after {
+    animation-play-state: paused !important; transition: none !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  .stat-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .stat { flex: 1 1 150px; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .stat .v { font-size: 17px; font-weight: 700; }
+  .stat .k { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  #eq-legend .ldot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: middle; }
+</style>
+<script>
+/* 外观偏好尽早应用，避免刷新时先闪一下默认样式。旧 glass 布尔值继续兼容。 */
+function uiMaterial(p) {
+  return ["solid", "mica", "glass", "gradient"].includes(p.material) ? p.material : (p.glass ? "glass" : "solid");
+}
+function uiAccent(v) { return /^#[0-9a-f]{6}$/i.test(v || "") ? v.toLowerCase() : "#4da3ff"; }
+function applyAccent(v) {
+  const color = uiAccent(v), el = document.documentElement;
+  const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  const linear = rgb.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); });
+  const luminance = linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
+  el.style.setProperty("--accent", color);
+  el.style.setProperty("--accent-rgb", rgb.join(","));
+  el.style.setProperty("--accent-ink", luminance > .179 ? "#000000" : "#ffffff");
+}
+function applyMaterial(v) {
+  const el = document.documentElement;
+  ["solid", "mica", "glass", "gradient"].forEach(m => el.classList.toggle("ui-" + m, v === m));
+}
+(function () {
+  try {
+    var p = JSON.parse(localStorage.getItem("mt5.ui") || "{}");
+    var el = document.documentElement;
+    if (p.nav === "left") el.classList.add("ui-nav-left");
+    if (p.navMin) el.classList.add("ui-nav-min");
+    applyMaterial(uiMaterial(p));
+    applyAccent(p.accent);
+    el.classList.toggle("ui-paused", document.hidden);
+    if (p.blur != null) el.style.setProperty("--ui-blur", p.blur + "px");
+    if (p.bg) {
+      var s = document.createElement("style");
+      s.id = "ui-bg-style";
+      s.textContent = 'body{background:#0b0e13 url("' + p.bg + '") center/cover no-repeat fixed}';
+      document.head.appendChild(s);
+    }
+  } catch (e) { /* 忽略 */ }
+})();
+</script>
+</head>
+<body>
+<div id="bg-dim-layer"></div>
+<header>
+  <h1>MT5<span>AutoTrader</span></h1>
+  <span id="hdr-runner" class="pill gray">运行状态加载中</span>
+  <span id="hdr-mode" class="pill gray">模式未知</span>
+  <span id="hdr-mt5" class="pill gray">MT5 状态加载中</span>
+  <span id="hdr-autotrade" class="pill gray" style="display:none">算法交易状态未知</span>
+  <span id="clock"></span>
+</header>
+
+<div id="shell">
+<nav>
+  <button class="active" data-tab="overview" data-short="总">总览</button>
+  <button data-tab="chart" data-short="图">图表分析</button>
+  <button data-tab="strategies" data-short="策">策略库</button>
+  <button data-tab="training" data-short="训">训练</button>
+  <button data-tab="control" data-short="交">交易控制</button>
+  <button data-tab="risk" data-short="风">风控参数</button>
+  <button data-tab="history" data-short="历">历史成交</button>
+  <button data-tab="logs" data-short="日">日志</button>
+  <button data-tab="appearance" data-short="外">外观</button>
+  <button id="nav-min" data-short="»" onclick="toggleNavMin()" title="收起/展开侧栏">« 收起侧栏</button>
+</nav>
+
+<main>
+  <!-- ═══ 总览 ═══ -->
+  <section id="tab-overview" class="tab active">
+    <div class="grid cols3" style="margin-bottom:14px">
+      <div class="card">
+        <h3>MT5 账户</h3>
+        <div id="ov-account"><div class="hint">加载中…</div></div>
+      </div>
+      <div class="card">
+        <h3>Runner</h3>
+        <div id="ov-runner"><div class="hint">加载中…</div></div>
+      </div>
+      <div class="card">
+        <h3>使用提示</h3>
+        <div class="hint" style="line-height:2">
+          ① 训练页选数据训练 → ② 策略库导入并绑定品种 →<br>
+          ③ 已绑定策略时启动软件会自动启动 dry-run Runner；首次绑定后可手动启动 →<br>
+          ④ 确认信号正常后切真实模式。<br>
+          MT5 终端需手动打开并登录，本软件不会自动拉起。
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>策略信号</h3>
+      <table><thead><tr>
+        <th>品种</th><th>策略</th><th>周期</th><th>方向</th><th>强度</th><th>仓位值</th><th>K线收盘（本地）</th><th>状态</th>
+      </tr></thead><tbody id="ov-signals"><tr><td colspan="7" class="hint">加载中…</td></tr></tbody></table>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>当前持仓（与 MT5 实时同步）</h3>
+      <table><thead><tr>
+        <th>品种</th><th>方向</th><th>手数</th><th>开仓价</th><th>现价</th><th>止损</th><th>止盈</th><th>浮动盈亏</th><th>已实现盈亏</th><th>开仓时间</th><th>来源</th><th>操作</th>
+      </tr></thead><tbody id="ov-positions"><tr><td colspan="12" class="hint">加载中…</td></tr></tbody></table>
+      <div class="hint" style="margin-top:8px">「平仓」直接向 MT5 发送平仓指令；修改止损/止盈同理。注意：平仓后若绑定策略信号仍在，Runner 可能在下一根收盘 K 线重新开仓——想彻底不交易请先到「策略库」解绑。</div>
+      <div id="ov-msg" class="msg"></div>
+    </div>
+    <div class="card">
+      <h3>最近动作</h3>
+      <pre class="log" id="ov-actions" style="max-height:240px">加载中…</pre>
+    </div>
+  </section>
+
+  <!-- ═══ 图表分析（K线 + 手动下单 + 右键下单）═══ -->
+  <section id="tab-chart" class="tab">
+    <div class="grid chart-grid">
+      <div class="card">
+        <h3>实时 K 线与关键位</h3>
+        <div class="row" style="flex-wrap:wrap">
+          <input type="text" id="sr-chart-symbol" list="mt5-symbol-list" autocomplete="off"
+            style="min-width:140px" placeholder="品种，如 BTCUSD_">
+          <datalist id="mt5-symbol-list"></datalist>
+          <select id="sr-chart-tf">
+            <option value="M5">M5</option><option value="M15">M15</option>
+            <option value="M30">M30</option><option value="H1" selected>H1</option>
+            <option value="H4">H4</option><option value="D1">D1</option>
+          </select>
+          <span id="sr-chart-pos-label" class="hint" style="display:none">操作仓位</span>
+          <select id="sr-chart-pos" style="display:none;min-width:190px"
+            onchange="srChart.posTicket = this.value; drawSRChart();"></select>
+          <button class="btn small" onclick="loadSRChart()">刷新</button>
+          <label class="hint"><input type="checkbox" id="sr-chart-auto" checked> 自动刷新（15 秒）</label>
+        </div>
+        <div id="sr-quick" class="hint" style="margin:2px 0 4px"></div>
+        <div id="sr-chart-meta" class="hint" style="margin:4px 0 6px">加载中…</div>
+        <div class="chart-trade-key">
+          <label><input type="checkbox" id="sr-chart-trades" checked> 显示历史成交</label>
+          <span class="buy">▲ 买入开仓</span><span class="sell">▼ 卖出开仓</span>
+          <span class="win">● 盈利平仓</span><span class="loss">● 亏损平仓</span>
+          <span>悬停标记看成交详情 · 非实时信号</span>
+        </div>
+        <div style="position:relative">
+          <canvas id="sr-chart" height="500" style="width:100%;display:block;background:var(--panel2);border:1px solid var(--border);border-radius:6px;cursor:crosshair"></canvas>
+          <div id="sr-chart-tip" style="position:absolute;display:none;pointer-events:none;background:rgba(10,12,16,.92);border:1px solid var(--border);border-radius:6px;padding:6px 9px;font-size:12px;line-height:1.5;white-space:pre;z-index:5"></div>
+          <div id="sr-draft-bar" style="position:absolute;display:none;top:8px;left:8px;z-index:8;background:rgba(14,17,22,.95);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.5)">
+            <span id="sr-draft-info"></span>
+            <label class="hint" style="margin-left:8px;min-width:0">手数</label>
+            <input type="number" id="sr-draft-lot" step="0.01" min="0.01" style="width:70px;min-width:0;padding:3px 6px">
+            <button class="btn small green" style="margin-left:8px" onclick="srDraftConfirm()">确认挂单</button>
+            <button class="btn small ghost" style="margin-left:4px" onclick="srDraftCancel()">取消</button>
+          </div>
+          <div id="sr-ctx-menu" style="position:absolute;display:none;z-index:9;background:rgba(14,17,22,.97);border:1px solid var(--border);border-radius:8px;padding:6px;min-width:210px;box-shadow:0 8px 24px rgba(0,0,0,.5)"></div>
+        </div>
+        <div id="sr-trade-note" class="hint" style="margin-top:6px">历史成交按近 7 天的仓位归并展示；平仓点为平仓均价，时间取最后一笔平仓，不是逐笔成交回放。</div>
+        <div id="sr-chart-legend" class="hint" style="margin-top:6px"></div>
+        <div class="hint" style="margin-top:4px">滚轮缩放 · 拖动平移 · 双击复位 · 悬停看明细 · <strong>右键点图：市价下单，或挂单（到价市价进场）——挂单先在图上拖动蓝（开仓）/红（止损）/绿（止盈）三条线，拖开仓价时止损止盈保持距离跟着走，再点「确认挂单」可在弹窗里改精确价格和手数</strong>。绿色=支撑带，红色=压力带；蓝粗线=持仓开仓价，<strong>按住它上下拖 = 止损止盈整组平移</strong>，红/绿虚线可单独拖（<strong>松手后弹确认框才生效</strong>；不在视野内时显示在上下边缘），橙虚线=止盈一半；▲/▼=历史入场（蓝=多、橙=空），圆点=离场（绿=盈利、红=亏损）。挂单以蓝虚线显示，<strong>可拖动改价</strong>，也可在右侧「当前挂单」撤销。</div>
+      </div>
+      <div class="card">
+        <h3>市价下单</h3>
+        <div class="row"><label style="min-width:0">品种</label>
+          <span id="mn-symbol-view" style="min-width:0;flex:1">—</span>
+          <span class="hint" style="min-width:0">自动跟随左侧图表</span></div>
+        <div class="row"><label style="min-width:0">手数</label><input type="number" id="mn-lot" value="0.1" step="0.01" min="0.01" style="width:120px;min-width:0"></div>
+        <div class="row">
+          <button class="btn green" onclick="manualOrder('BUY')">市价买入</button>
+          <button class="btn danger" onclick="manualOrder('SELL')">市价卖出</button>
+          <button class="btn ghost" onclick="manualOrder('CLOSE_ALL')">全部平仓</button>
+        </div>
+        <div id="mn-msg" class="msg"></div>
+        <div class="hint">市价按钮在确认后真实发单。右键点K线可按所指价位快速下单或挂单（手数用各表单里的设置）。</div>
+        <h3 style="margin-top:14px">挂单（到价市价进场）</h3>
+        <div class="row"><label style="min-width:0">方向</label>
+          <select id="mn-pd-side" style="min-width:0"><option value="BUY">买</option><option value="SELL">卖</option></select>
+          <label style="min-width:0">手数</label><input type="number" id="pd-lot" value="0.1" step="0.01" min="0.01" style="width:90px;min-width:0"></div>
+        <div class="row"><label style="min-width:0">触发价</label><input type="number" id="mn-pd-price" step="any" style="width:120px;min-width:0">
+          <button class="btn small ghost" onclick="pendingOrderForm()">下挂单</button></div>
+        <div class="hint">到价后按市价进场：高于现价挂买/低于现价挂卖 = 条件单，反之为限价单。也可在图上右键选挂单，拖动蓝/红/绿线调整后确认。</div>
+        <div id="pend-list" class="hint" style="margin-top:6px">挂单列表加载中…</div>
+        <h3 style="margin-top:14px">设置止盈止损</h3>
+        <div class="row"><label style="min-width:0">持仓</label><select id="sltp-pos" style="min-width:0;flex:1"><option value=''>（无持仓）</option></select></div>
+        <div class="row"><label style="min-width:0">止损价</label><input type="number" id="sltp-sl" step="any" style="width:130px;min-width:0" placeholder="留空=不改"></div>
+        <div class="row"><label style="min-width:0">止盈价</label><input type="number" id="sltp-tp" step="any" style="width:130px;min-width:0" placeholder="留空=不改"></div>
+        <div class="row"><label style="min-width:0">止盈平仓手数</label><input type="number" id="sltp-lot" step="0.01" min="0" style="width:130px;min-width:0" placeholder="留空=整单全平"></div>
+        <div class="row"><button class="btn small" onclick="applySlTp()">应用到该持仓</button></div>
+        <div class="hint">止损只能改价不能清除。止盈平仓手数填了 = 到止盈价只平这么多手（走「止盈一半」计划），剩余继续持有，并自动清除整单止盈避免到价全平；留空 = 整单止盈挂在 MT5。</div>
+        <div id="sltp-msg" class="msg"></div>
+        <h3 style="margin-top:14px">当前持仓（实时）</h3>
+        <div id="ch-positions" class="hint">加载中…</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 策略库 ═══ -->
+  <section id="tab-strategies" class="tab">
+    <div class="grid cols2">
+      <div class="card">
+        <h3>本软件策略库（strategies/）</h3>
+        <div class="hint" style="margin-bottom:8px">训练完成的策略会自动出现在这里；也可以把 .json 策略文件直接放进 strategies 文件夹后点“刷新列表”。</div>
+        <div class="row" style="margin-bottom:6px"><button class="btn small ghost" onclick="loadStrategies()">刷新列表</button></div>
+        <div id="st-list" class="hint">加载中…</div>
+        <div id="st-msg" class="msg"></div>
+      </div>
+      <div>
+        <div class="card">
+          <h3>绑定策略 → MT5 品种</h3>
+          <div class="row"><label>策略</label><select id="bind-strategy"></select></div>
+          <div class="row"><label>MT5 品种</label><input type="text" id="bind-symbol" list="mt5-symbol-list" autocomplete="off" placeholder="例如 ETHUSD_（注意下划线）">
+            <button class="btn small ghost" onclick="loadSymbols()">拉取可选品种</button></div>
+          <div id="symbol-sugg" class="hint"></div>
+          <div class="row"><label>手数</label><input type="number" id="bind-lot" value="0.1" step="0.01" min="0.01"></div>
+          <div class="row"><button class="btn" onclick="bindStrategy()">绑定</button></div>
+          <div id="bind-msg" class="msg"></div>
+          <h3 style="margin-top:14px">当前绑定</h3>
+          <table><thead><tr><th>品种</th><th>策略</th><th>手数</th><th>操作</th></tr></thead>
+            <tbody id="bind-list"><tr><td colspan="4" class="hint">加载中…</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 训练 ═══ -->
+  <section id="tab-training" class="tab">
+    <div class="section-note"><strong>训练流程：</strong>选择本地 Parquet 数据，或从 MT5 获取数据 → 设置步数 → 开始训练。训练不保证产生有效冠军；有可发布结果时保存到 <code>strategies/</code>，主策略受保护时另存 <code>_候选</code> 文件。请到「策略库」人工检查并绑定，训练不会自动绑定。</div>
+    <div class="grid cols2">
+      <div class="training-column">
+        <div class="card">
+        <h3>训练配置</h3>
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <div class="step-title">选择训练数据</div>
+            <div class="row"><select id="tr-file" aria-label="本地训练数据文件" onchange="updateTrainFileMeta(window._trainFiles || [])"></select></div>
+            <div class="hint">数据目录：<span id="tr-dir">加载中…</span></div>
+            <div id="tr-file-meta" class="data-meta"><span>请选择数据文件</span></div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">设置训练参数</div>
+            <div class="row"><label for="tr-steps">本次新增步数</label><input type="number" id="tr-steps" placeholder="留空=默认" min="10" aria-describedby="tr-steps-help">
+              <button class="btn small ghost" onclick="setTrainPreset(200)">再练 200 步</button>
+              <button class="btn small ghost" onclick="setTrainPreset(1000)">再练 1000 步</button></div>
+            <div id="tr-steps-help" class="field-help">填 200 表示从当前进度再训练 200 步；留空补到默认总步数。勾选「从头训练」会清除该品种、周期的检查点和曲线，保留已有策略。</div>
+            <div class="row"><label class="hint"><input type="checkbox" id="tr-scratch"> 从头训练（清除检查点 + 换随机种子）</label></div>
+            <div class="row" style="margin-top:8px"><button class="btn small ghost" onclick="loadCheckpoints()">查看/选择续训检查点</button></div>
+            <div id="tr-ckpt-box" class="hint" style="margin-top:6px"></div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <div class="step-title">开始训练</div>
+            <div class="row">
+              <button class="btn green" id="tr-start" onclick="startTraining()" disabled>开始训练</button>
+              <button class="btn danger" id="tr-stop" onclick="stopTraining()" disabled>停止训练</button>
+            </div>
+            <div id="tr-msg" class="msg" role="status" aria-live="polite" aria-atomic="true"></div>
+            <div class="hint">输出：<code>strategies/best_品种_周期.json</code>（受保护时另存候选）、<code>checkpoints/</code>、<code>training_history/</code> 和训练日志。</div>
+          </div>
+        </div>
+        </div>
+        <div class="card">
+          <h3>从 MT5 获取并训练</h3>
+          <div class="training-fields">
+            <label for="mt5-symbol">品种
+              <input type="text" id="mt5-symbol" list="mt5-symbol-list" autocomplete="off" placeholder="ETHUSD_" value="ETHUSD_"></label>
+            <label for="mt5-tf">周期
+              <select id="mt5-tf">
+                <option>M5</option><option selected>M15</option><option>M30</option>
+                <option>H1</option><option>H4</option><option>D1</option>
+              </select></label>
+            <label for="mt5-bars">根数
+              <input type="number" id="mt5-bars" value="10000" min="800"></label>
+          </div>
+          <div class="row"><button class="btn green" id="tr-direct-start" onclick="startDirectTraining()">从 MT5 获取并训练</button></div>
+          <div class="row"><label for="cfg-datadir">数据保存位置</label><input type="text" id="cfg-datadir">
+            <button class="btn small ghost" onclick="saveDataDir()">保存位置</button></div>
+          <div class="hint">点击后自动按上面品种、周期、根数读取 MT5，保存到指定目录并开始训练；不会单独导出。训练完成后策略仍需到“策略库”手动绑定。</div>
+          <div class="row"><button class="btn small ghost" onclick="loadDataFiles()">刷新数据文件</button></div>
+        </div>
+      </div>
+      <div class="training-column">
+        <div class="card">
+        <h3>训练状态</h3>
+        <div id="tr-progress" class="status-line"><span>未运行</span><span>—</span></div>
+        <div class="progress-wrap"><div id="tr-progress-bar" class="progress-bar"></div></div>
+        <div id="tr-info" style="margin-top:8px"><div class="hint">尚未开始训练。</div></div>
+        <div id="tr-status" class="hint" style="margin-top:6px">选择数据后开始训练。训练进程独立运行，关闭页面不会中断；「停止训练」会安全保存进度后退出。</div>
+        <h3 style="margin-top:14px">训练分数曲线（best_score）</h3>
+        <canvas id="tr-chart" width="600" height="180" style="width:100%;height:180px;background:var(--panel2);border:1px solid var(--border);border-radius:6px"></canvas>
+        <div id="tr-chart-meta" class="hint" style="margin-top:4px">暂无训练历史</div>
+        </div>
+        <div class="card">
+          <h3>训练产物</h3>
+          <div id="tr-artifacts" class="hint">加载中…</div>
+          <div class="hint" style="margin-top:8px">训练完成后，打开「策略库」页即可看到新策略；交易引擎不会自动绑定，需手动绑定品种。检查点在「查看/选择续训检查点」里可单个删除。</div>
+        </div>
+        <div class="card">
+          <h3>实时日志</h3>
+          <pre class="log" id="tr-log">暂无日志</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 交易控制 ═══ -->
+  <section id="tab-control" class="tab">
+    <div class="grid cols2">
+      <div class="card">
+        <h3>Runner 启停</h3>
+        <div class="row">
+          <button class="btn green" id="ctl-start" onclick="startRunner()">启动 Runner</button>
+          <button class="btn danger" id="ctl-stop" onclick="stopRunner()">停止 Runner</button>
+        </div>
+        <div id="ctl-runner-info" class="hint" style="margin-top:8px">加载中…</div>
+        <div class="hint" style="margin-top:8px">
+          Runner 每 5~10 秒一圈：新收盘 K线算信号对账 + 实时风控（初始止损/阶梯保本）。
+          修改绑定/风控参数后自动热更新，无需重启。
+        </div>
+      </div>
+      <div class="card">
+        <h3>运行模式（安全开关）</h3>
+        <div class="row"><label>当前模式</label><span id="ctl-mode" class="pill gray">未知</span></div>
+        <div class="mode-actions">
+          <button class="btn" id="ctl-tolive" onclick="askGoLive()">请求切换为真实下单</button>
+          <button class="btn ghost" id="ctl-todry" onclick="setDryRun(true)">立即回到 dry-run</button>
+        </div>
+        <div class="mode-step"><span class="step-num">1</span><span><strong>点击“请求切换为真实下单”</strong>，先进行确认</span></div>
+        <div class="mode-step"><span class="step-num">2</span><span><strong>在弹窗点击“确认执行”</strong>，确认后才会允许发单</span></div>
+        <div class="danger-note">真实模式会允许 Runner 向 MT5 发送订单。切换后需要重启 Runner 才生效；不确定时请保持 dry-run。</div>
+        <div class="hint" style="margin-top:8px">
+          dry-run：信号照算、动作只记日志，不发订单（默认）。<br>
+          真实下单：二次确认后生效，切换后重启 Runner。<br>
+          模式切换后需重启 Runner 生效。
+        </div>
+        <h3 style="margin-top:14px">交易限制</h3>
+        <div class="row"><label>信号阈值</label><input type="number" id="cfg-exposure" step="0.01" min="0.01" max="1">
+          <span class="hint">|仓位| ≥ 此值才开仓（默认 0.7）</span></div>
+        <div class="row"><label>单笔最大手数</label><input type="number" id="cfg-maxlot" step="0.01" min="0.01"></div>
+        <div class="row"><label>最大同时持仓品种</label><input type="number" id="cfg-maxpos" min="1" max="20"></div>
+        <div class="row"><button class="btn" onclick="saveLimits()">保存交易限制</button></div>
+        <div id="ctl-msg" class="msg"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 风控参数 ═══ -->
+  <section id="tab-risk" class="tab">
+    <div class="grid cols2">
+      <div class="card">
+        <h3>实时风控</h3>
+        <div class="row"><label>实时监控</label>
+          <label class="hint"><input type="checkbox" id="rk-enabled"> 启用价格监控（初始止损+阶梯保本）</label></div>
+        <div class="row"><label>监控间隔(秒)</label><input type="number" id="rk-interval" min="5" max="10">
+          <span class="hint">5~10 秒</span></div>
+        <div class="row"><label>初始止损%</label><input type="number" id="rk-sl" step="0.005" min="0.005">
+          <span class="hint">填正数，如 2 表示 -2%</span></div>
+        <div class="row"><label for="rk-reentry-cooldown">平仓后冷却(秒)</label><input type="number" id="rk-reentry-cooldown" value="60" min="0" step="1" aria-describedby="rk-reentry-help"></div>
+        <div id="rk-reentry-help" class="hint">默认 60 秒，0 表示关闭冷却。同一品种的持仓全部平仓后，Runner 暂停该品种所有方向（做多和做空）的策略重新开仓；部分平仓不算全平。手动下单不受此冷却限制，已有持仓的止损和风控仍保留。冷却结束后，策略仍可能重新开仓；要彻底停止该品种交易请解绑策略。</div>
+        <div class="row"><button class="btn" id="rk-save" onclick="saveRisk()">保存风控参数</button></div>
+        <div id="rk-msg" class="msg"></div>
+        <div class="hint" style="margin-top:8px">
+          规则：开仓即设初始止损；浮盈达到档位触发值后止损上移到锁定价；
+          止损只收紧不放松；多头按 bid、空头按 ask 计算浮盈；重启后锁定档位不回退。
+        </div>
+      </div>
+      <div class="card">
+        <h3>阶梯保本档位</h3>
+        <table class="breakeven-table"><thead><tr>
+          <th>浮盈达到（%）</th><th>锁定利润（%）</th><th></th></tr></thead>
+          <tbody id="rk-levels"></tbody></table>
+        <div class="hint" style="margin-top:6px">两列都填百分比：浮盈达到 1 = 涨 1% 时触发，锁定 0.5 = 止损移到保本再加 0.5%。
+          保存时会自动按「浮盈达到」从小到大排好（阶梯只往上走，顺序不用你管）。
+          推荐起手：1 / 0、2 / 1、3 / 2、4 / 3——涨 1% 先保本，之后每多涨 1% 多锁 1%，留一截让利润奔跑。</div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn small ghost" onclick="addLevel()">加一档</button>
+          <button class="btn" onclick="saveRisk()">保存档位</button></div>
+      </div>
+      <div class="card">
+        <h3>支撑/阻力优化（开仓时自动执行）</h3>
+        <div class="row"><label>启用 S/R 优化</label>
+          <label class="hint"><input type="checkbox" id="rk-sr-enabled"> 开仓时按关键位收紧止损、自动挂止盈</label></div>
+        <div class="row"><label>关键位前止盈一半</label>
+          <label class="hint"><input type="checkbox" id="rk-sr-partial"> 价格到达对面关键位前，先平掉一部分锁利，剩余继续持有</label></div>
+        <div class="row"><label>止盈一半比例%</label><input type="number" id="rk-sr-partial-frac" min="10" max="90" step="5">
+          <span class="hint">默认 50（平一半），剩余仓位交给阶梯保本</span></div>
+        <div class="row"><label>由模型把关</label>
+          <label class="hint"><input type="checkbox" id="rk-sr-partial-model"> 仅当该关键位模型守住概率够高才执行（弱位可能直接突破，就不止盈一半）</label></div>
+        <div class="row"><label>守住概率门槛%</label><input type="number" id="rk-sr-partial-phold" min="5" max="95" step="5">
+          <span class="hint">默认 55</span></div>
+        <details style="margin-top:6px">
+          <summary class="hint" style="cursor:pointer">高级参数（一般不用改）</summary>
+          <div class="row"><label>止损外延(×ATR)</label><input type="number" id="rk-sr-buffer" step="0.05" min="0.05">
+            <span class="hint">止损藏在区带外缘之外</span></div>
+          <div class="row"><label>止盈提前(×ATR)</label><input type="number" id="rk-sr-tpbuffer" step="0.05" min="0">
+            <span class="hint">止盈提前到对面区带之前</span></div>
+          <div class="row"><label>止损最近%</label><input type="number" id="rk-sr-minsl" step="0.1" min="0.1">
+            <span class="hint">比这更近的关键位视为噪音</span></div>
+          <div class="row"><label>止损最远%</label><input type="number" id="rk-sr-maxsl" step="0.5" min="0.5">
+            <span class="hint">更远时退回固定止损</span></div>
+          <div class="row"><label>止盈最近%</label><input type="number" id="rk-sr-mintp" step="0.1" min="0.1"></div>
+          <div class="row"><label>止盈最远%</label><input type="number" id="rk-sr-maxtp" step="0.5" min="0.5">
+            <span class="hint">更远不设止盈，交给阶梯保本</span></div>
+        </details>
+        <div class="row" style="margin-top:6px"><button class="btn" onclick="saveSR()">保存 S/R 设置</button></div>
+        <div id="rk-sr-msg" class="msg"></div>
+        <div class="hint" style="margin-top:8px">
+          一句话规则：固定止损（初始止损%）始终保留，S/R 只会把止损收得更近、绝不会更远；
+          止盈一半在最近的对面关键位前落袋，全部止盈顺延到更远的关键位；
+          找不到合适的关键位就退回固定止损、不挂止盈。保存后 Runner 立即热更新。
+          当前关键位请在「总览」页的实时 K 线图上查看。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ 历史成交 ═══ -->
+  <section id="tab-history" class="tab">
+    <div class="card" style="margin-bottom:14px">
+      <h3>复盘统计</h3>
+      <div class="row"><label>范围</label>
+        <select id="hs-days" onchange="loadHistory()">
+          <option value="1">最近 1 天</option>
+          <option value="7" selected>最近 7 天</option>
+          <option value="30">最近 30 天</option>
+          <option value="90">最近 90 天</option>
+        </select>
+        <label>成交来源</label>
+        <select id="hs-scope" onchange="loadHistory()">
+          <option value="mine" selected>本软件的成交</option>
+          <option value="all">账户全部成交（含手动/其它软件）</option>
+        </select>
+        <button class="btn small" onclick="loadHistory()">刷新</button>
+      </div>
+      <div id="hs-stats" class="stat-row" style="margin-top:8px"><div class="hint">加载中…</div></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>账户净值走势</h3>
+      <div class="row"><label>时间范围</label>
+        <select id="eq-days" onchange="reloadEquityChart()">
+          <option value="1">最近 1 天</option>
+          <option value="7" selected>最近 7 天</option>
+          <option value="30">最近 30 天</option>
+          <option value="90">最近 90 天</option>
+        </select></div>
+      <canvas id="eq-chart" height="280" style="width:100%;height:280px;background:var(--panel2);border:1px solid var(--border);border-radius:6px"></canvas>
+      <div id="eq-legend" class="hint" style="margin-top:6px"></div>
+      <div id="eq-chart-meta" class="hint" style="margin-top:2px">历史余额由成交流水推算；在线采样页面开着持续积累。</div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h3>已平仓交易</h3>
+      <div id="hs-closed"><div class="hint">加载中…</div></div>
+    </div>
+    <div class="card">
+      <h3>持仓中的建仓记录（尚无平仓成交）</h3>
+      <div id="hs-open"><div class="hint">加载中…</div></div>
+      <div class="hint" style="margin-top:8px">数据直接来自 MT5 成交流水（history_deals），含手续费与库存费，按仓位号归并；时间为本地时间（已按服务器时区换算）。</div>
+    </div>
+  </section>
+
+  <!-- ═══ 日志 ═══ -->
+  <section id="tab-logs" class="tab">
+    <div class="card">
+      <h3>日志</h3>
+      <div class="row" style="flex-wrap:wrap">
+        <select id="lg-source" onchange="loadLogView()">
+          <option value="runner" selected>Runner 日志</option>
+          <option value="dashboard">看板日志</option>
+          <option value="training">训练日志（最近一次）</option>
+        </select>
+        <button class="btn small" onclick="loadLogView()">刷新</button>
+        <label class="hint"><input type="checkbox" id="lg-auto" checked> 自动刷新</label>
+        <button class="btn small ghost" onclick="exportLog()">导出 .log 文件</button>
+        <button class="btn small danger" onclick="clearLog()">清空当前日志</button>
+      </div>
+      <pre class="log" id="lg-view" style="margin-top:8px">暂无日志</pre>
+      <div id="lg-msg" class="msg"></div>
+      <div class="hint" style="margin-top:6px">Runner 日志 = 信号/风控/下单动作；看板日志 = 服务与手动操作记录。清空只影响显示文件，新日志会从头继续写，不影响运行；导出的是完整日志文件。</div>
+    </div>
+  </section>
+  <!-- ═══ 外观 ═══ -->
+  <section id="tab-appearance" class="tab">
+    <div class="grid cols2">
+      <div class="card">
+        <h3>背景图片</h3>
+        <div class="row">
+          <button class="btn small ghost" onclick="$('bg-file').click()">上传背景图片…</button>
+          <button class="btn small ghost" onclick="clearBg()">恢复默认背景</button>
+          <input type="file" id="bg-file" accept="image/*" style="display:none">
+        </div>
+        <div class="row"><label>背景变暗</label>
+          <input type="range" id="bg-dim" min="0" max="85" step="5" style="width:180px;min-width:0">
+          <span id="bg-dim-val" class="hint">0%</span></div>
+        <div class="hint">图片只保存在本浏览器里（不会上传到服务器），整个界面立即生效。「背景变暗」需先上传背景图片才生效，背景偏亮时调大些文字更好认。</div>
+        <div id="ap-bg-msg" class="msg"></div>
+      </div>
+      <div class="card">
+        <h3>质感与布局</h3>
+        <div class="row"><label>工具条位置</label>
+          <select id="ui-navpos">
+            <option value="top">上方（横向页签）</option>
+            <option value="left">左侧（竖向菜单）</option>
+          </select></div>
+        <div class="hint" style="margin:0 0 6px">选左侧时侧栏是通天整条，底部有「收起侧栏」按钮可缩成窄条（只显示每个页签的首字）。</div>
+        <div class="row"><label for="ui-accent-preset">主题强调色</label>
+          <select id="ui-accent-preset">
+            <option value="#4da3ff">海蓝（默认）</option><option value="#a78bfa">鸢尾紫</option>
+            <option value="#2dd4bf">青绿</option><option value="#fbbf24">琥珀</option>
+            <option value="#f472b6">玫瑰</option><option value="custom">自定义</option>
+          </select>
+          <input type="color" id="ui-accent" value="#4da3ff" aria-label="自定义主题强调色">
+          <span id="ui-accent-val" class="hint">#4da3ff</span></div>
+        <div class="hint">强调色用于标题、导航、按钮及焦点；盈亏、买卖与止损止盈的语义颜色保持不变。深色背景下建议选择明亮颜色。</div>
+        <div class="row"><label for="ui-material">界面材质</label>
+          <select id="ui-material">
+            <option value="solid">纯色</option>
+            <option value="mica">Mica 风格（CSS 静态模拟）</option>
+            <option value="glass">磨砂玻璃（半透明模糊）</option>
+            <option value="gradient">渐变（强调色泛光）</option>
+          </select></div>
+        <div class="hint">Mica 风格是网页内的着色渐变模拟，并非 Windows 原生 Mica，不会采样桌面壁纸。磨砂玻璃只模糊网页背后的内容；不支持模糊的浏览器自动退回纯色。</div>
+        <div class="row"><label>毛玻璃模糊</label>
+          <input type="range" id="ui-blur" min="0" max="30" step="2" style="width:180px;min-width:0">
+          <span id="ui-blur-val" class="hint">14px</span></div>
+        <div class="hint">模糊强度只在「磨砂玻璃」材质下生效；0 表示透明但不模糊，切换材质会保留此数值。</div>
+        <div class="hint">以上设置会自动保存，只对这台电脑的这个浏览器生效，换浏览器或换电脑需要重新设置。</div>
+        <div id="ap-style-msg" class="msg" role="status"></div>
+        <h3 style="margin-top:14px">后台负载说明</h3>
+        <div id="ui-load-help" class="hint">颜色和材质只影响浏览器显示，不增加 Runner 的策略计算；磨砂玻璃会增加浏览器 GPU 合成开销，低配设备建议纯色或 Mica 风格。页面隐藏或最小化后自动暂停界面轮询、图表绘制和装饰动画，已发出的请求可能完成；返回可见时立即刷新状态和当前页数据（图表/日志关闭自动刷新时保留手动控制）。隐藏期间本页面不再请求净值采样，因此可能留下采样空档。<strong>这不是停止交易：Runner、实时风控、训练和回测仍在独立后台运行，CPU 负载可能仍高。要停止请使用对应的停止按钮。</strong></div>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<dialog id="qb-dialog" aria-labelledby="qb-title" aria-describedby="qb-safety">
+  <div class="card">
+    <div class="row qb-header"><h3 id="qb-title">MT5 最新已收盘 K 线回测</h3><button type="button" class="btn ghost" id="qb-close" onclick="closeQuickBacktest()">关闭</button></div>
+    <div id="qb-strategy" class="qb-wrap"></div>
+    <div id="qb-context" class="hint qb-wrap"></div>
+    <div class="section-note" id="qb-safety" style="margin-top:12px">只读取 MT5 历史行情并模拟计算，不发送订单、不修改交易配置。只使用已收盘 K 线，不包含当前形成中的 K 线；历史表现不保证未来收益。</div>
+    <form id="qb-form">
+      <div class="row"><label for="qb-symbol">回测品种</label><input type="text" id="qb-symbol" list="mt5-symbol-list" autocomplete="off" required aria-describedby="qb-symbol-note" oninput="quickBacktestSymbolEdited()"><button type="button" class="btn small ghost" id="qb-symbol-read" onclick="requestQuickBacktestOptions()">读取此品种参数</button></div>
+      <div id="qb-symbol-note" class="field-help">正在读取策略记录品种与当前 MT5 可选品种…</div>
+      <div class="row"><label for="qb-bars">最近已收盘根数</label><input type="number" id="qb-bars" step="1" required disabled aria-describedby="qb-bars-help"></div>
+      <div id="qb-bars-help" class="field-help">正在读取允许范围…</div>
+      <div class="row"><label for="qb-lot">模拟固定手数</label><input type="number" id="qb-lot" step="any" required disabled aria-describedby="qb-lot-help"></div>
+      <div id="qb-lot-help" class="field-help">从当前配置读取默认手数，不自动猜测。</div>
+      <div class="row"><label for="qb-slip">滑点假设（点）</label><input type="number" id="qb-slip" value="0" step="any" min="0" max="10000" aria-describedby="qb-cost-help">
+        <label for="qb-comm">每手单边佣金</label><input type="number" id="qb-comm" value="0" step="any" min="0" max="100000" aria-describedby="qb-cost-help"></div>
+      <div id="qb-cost-help" class="field-help">默认均为 0：即假设无滑点、无佣金。这只是模拟假设，不是券商实收费用；隔夜费（swap）按 0 计算。修改后重新运行即可对比成本影响。</div>
+      <div class="row"><button type="submit" class="btn green" id="qb-run" disabled>运行回测（不下单）</button><button type="button" class="btn ghost" id="qb-retry" onclick="requestQuickBacktestOptions()" hidden>重试读取参数</button></div>
+    </form>
+    <div id="qb-status" class="hint" role="status" aria-live="polite"></div>
+    <progress id="qb-progress" aria-label="回测处理中，暂无百分比进度" hidden></progress>
+    <div class="hint">关闭窗口不会取消已提交的回测；当前页面内再次点策略「回测」可查看正在执行的任务。刷新或离开页面后无法恢复本次结果。</div>
+    <div id="qb-error" class="msg" role="alert"></div>
+    <div id="qb-result" hidden>
+      <div id="qb-result-meta" class="hint qb-wrap" style="margin-top:12px"></div>
+      <div class="stat-row">
+        <div class="stat"><div class="v" id="qb-profit">—</div><div class="k">模拟盈亏（账户货币）</div></div>
+        <div class="stat"><div class="v" id="qb-drawdown">—</div><div class="k">最大回撤（账户货币）</div></div>
+        <div class="stat"><div class="v" id="qb-trades">—</div><div class="k">已平仓交易数</div></div>
+        <div class="stat"><div class="v" id="qb-winrate">—</div><div class="k">胜率</div></div>
+      </div>
+      <h4 style="margin-top:14px" id="qb-chart-title">模拟权益曲线</h4>
+      <canvas id="qb-chart" width="900" height="300" role="img" aria-label="模拟权益曲线；数值范围自动缩放">权益曲线需要支持 Canvas 的浏览器。</canvas>
+      <div id="qb-chart-help" class="hint"></div>
+    </div>
+    <h4 style="margin-top:12px">成本口径与限制</h4>
+    <ul id="qb-notes" class="hint"><li>正在读取后端的费用与模拟规则；结果并非实盘成交记录。</li></ul>
+  </div>
+</dialog>
+
+<div id="overlay">
+  <div class="box">
+    <h3 id="ov-title">确认</h3>
+    <p id="ov-text"></p>
+    <div id="ov-inputs" style="display:none"></div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn ghost" onclick="hideOverlay()">取消</button>
+      <button class="btn danger" id="ov-ok">确认执行</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ── 基础工具 ──────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+async function api(path, opts) {
+  const options = Object.assign({ headers: { "Content-Type": "application/json" } }, opts || {});
+  const safeGet = !options.method || options.method === "GET";
+  const controller = safeGet ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 20000) : null;
+  if (controller) options.signal = controller.signal;
+  try {
+    const res = await fetch(path, options);
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* invalid JSON */ }
+    if (!res.ok) throw new Error((data && data.detail) || ("HTTP " + res.status));
+    return data;
+  } finally { if (timer) clearTimeout(timer); }
+}
+function confirmationAccount() {
+  if (!lastStatus || !lastStatus.account || Date.now() - statusReceivedAt > 15000) {
+    throw new Error("账户状态已过期，请刷新总览后重新确认");
+  }
+  return [String(lastStatus.account.server || ""), lastStatus.account.login, String(lastStatus.account.currency || "")];
+}
+function accountPayload(key, extra) {
+  if (!key) throw new Error("未确认当前账户，请刷新总览后重试");
+  return Object.assign({ account_key: key, confirmed: true }, extra || {});
+}
+function showMsg(id, text, ok) {
+
+  const el = $(id);
+  el.textContent = text;
+  el.className = "msg " + (ok ? "ok" : "err");
+  setTimeout(() => { el.className = "msg"; }, 6000);
+}
+function fmtDir(d) {
+  return d === "LONG" ? '<span class="long">做多</span>'
+    : d === "SHORT" ? '<span class="short">做空</span>'
+    : '<span class="flat">观望</span>';
+}
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g,
+    c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function stripAnsi(s) {
+  return String(s == null ? "" : s).replace(/\x1b\[[0-9;]*m/g, "");
+}
+// 服务器时区偏移（秒）：MT5 的 K线/成交时间是"服务器墙上时钟"伪时间戳，
+// 减去偏移才是真实 UTC，再按本地时区显示。
+function serverOff() { return window.__srvOff || 0; }
+function tsToStr(ts) {
+  if (!ts) return "—";
+  const d = new Date((ts - serverOff()) * 1000);
+  return d.toLocaleString("zh-CN", { hour12: false });
+}
+// 配置里的策略路径在 Windows 上是反斜杠，统一取文件名显示
+function fileName(p) {
+  return String(p == null ? "" : p).replace(/\\/g, "/").split("/").pop();
+}
+
+// ── 折线图（原生 canvas，无外部库；支持多条线）──────────────────
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+}
+function drawLineChart(canvas, points, opts) {
+  drawSeriesChart(canvas, [{ points, color: (opts && opts.color) || "#2ecc71" }], opts);
+}
+function drawSeriesChart(canvas, series, opts) {
+  if (document.hidden || !canvas || !(canvas.closest(".tab.active") || canvas.closest("dialog[open]"))) return;
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  // 高度只认 CSS（style 固定 px），否则 canvas.height 会被 dpr 逐帧放大导致图越拉越长
+  const w = canvas.clientWidth || 600;
+  const h = canvas.clientHeight || 160;
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const fmt = (opts && opts.fmt) || (v => String(v));
+  series = (series || []).filter(s => s.points && s.points.length >= 2)
+    .map(s => Object.assign({}, s, { points: s.points.slice().sort((a, b) => a[0] - b[0]) }));
+  if (!series.length) {
+    ctx.fillStyle = "#8a98a8";
+    ctx.font = "12px 'Microsoft YaHei'";
+    ctx.fillText("数据积累中（至少需要两个采样点）", 12, h / 2);
+    if (opts && opts.legendEl) $(opts.legendEl).innerHTML = "";
+    return;
+  }
+  const allPts = series.reduce((acc, s) => acc.concat(s.points), []);
+  const ys = allPts.map(p => p[1]);
+  let lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
+  if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+  const xs = allPts.map(p => p[0]);
+  const x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+  const padL = (opts && opts.padL) || 48, padB = 24, padR = 16, padT = 12;
+  const px = t => padL + (t - x0) / ((x1 - x0) || 1) * (w - padL - padR);
+  const py = v => padT + (1 - (v - lo) / (hi - lo)) * (h - padT - padB);
+  // 网格与 Y 轴刻度
+  ctx.strokeStyle = "#2d3948"; ctx.fillStyle = "#8a98a8";
+  ctx.font = "10px Consolas"; ctx.textAlign = "right";
+  for (let i = 0; i <= 3; i++) {
+    const v = lo + (hi - lo) * i / 3, y = py(v);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    ctx.fillText(fmt(v), padL - 6, y + 3);
+  }
+  // X 轴刻度：跨度超过 2 天只写「月/日」，放不下时自动跳过中间标签
+  const span = x1 - x0;
+  const xFmt = (opts && opts.xFmt) || (span > 2 * 86400000
+    ? t => { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate(); }
+    : span > 12 * 3600000
+      ? t => { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " +
+          String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+      : t => { const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" +
+          String(d.getMinutes()).padStart(2, "0"); });
+  ctx.textAlign = "center";
+  let lastRight = -1e9;
+  for (let i = 0; i <= 4; i++) {
+    const t = x0 + (x1 - x0) * i / 4;
+    const label = xFmt(t);
+    const tw = ctx.measureText(label).width;
+    const X = Math.max(padL + tw / 2, Math.min(w - padR - tw / 2, px(t)));
+    if (X - tw / 2 < lastRight + 8) continue;
+    ctx.fillText(label, X, h - 6);
+    lastRight = X + tw / 2;
+  }
+  // 折线依次画（后面的盖在前面），面积渐变只给勾选的线
+  series.forEach(s => {
+    const color = s.color || "#2ecc71";
+    ctx.beginPath();
+    s.points.forEach((p, i) => { const X = px(p[0]), Y = py(p[1]); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+    ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.stroke();
+    if (s.fill !== false) {
+      const g = ctx.createLinearGradient(0, padT, 0, h - padB);
+      g.addColorStop(0, hexA(color, 0.16)); g.addColorStop(1, hexA(color, 0.02));
+      ctx.lineTo(px(s.points[s.points.length - 1][0]), h - padB);
+      ctx.lineTo(px(s.points[0][0]), h - padB);
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+  });
+  // 每条线末值小圆点 + 数值标签（标签重叠时自动错开）
+  ctx.font = "11px Consolas";
+  const tags = [];
+  series.forEach(s => {
+    const lp = s.points[s.points.length - 1];
+    const X = px(lp[0]), Y = py(lp[1]);
+    ctx.beginPath(); ctx.arc(X, Y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = s.color || "#2ecc71"; ctx.fill();
+    tags.push({ y: Math.max(padT + 10, Y - 6), text: fmt(lp[1]), color: s.color || "#2ecc71" });
+  });
+  tags.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < tags.length; i++) {
+    if (tags[i].y - tags[i - 1].y < 13) tags[i].y = tags[i - 1].y + 13;
+  }
+  ctx.textAlign = "left";
+  tags.forEach(t => {
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, Math.min(w - 48, w - padR - ctx.measureText(t.text).width), t.y);
+  });
+  // 图例
+  if (opts && opts.legendEl) {
+    $(opts.legendEl).innerHTML = series.map(s =>
+      "<span class='ldot' style='background:" + (s.color || "#2ecc71") + "'></span>" + esc(s.label || "")).join("");
+  }
+}
+
+// ── 二次确认弹窗 ──────────────────────────────────────────
+let _confirmCb = null;
+let _confirmInputs = null;
+function askConfirm(title, text, cb, inputs) {
+    const account_key = lastStatus && lastStatus.account && Date.now() - statusReceivedAt <= 15000
+    ? [String(lastStatus.account.server || ""), lastStatus.account.login, String(lastStatus.account.currency || "")] : null;
+  $("ov-title").textContent = title;
+  $("ov-text").textContent = text;
+  const box = $("ov-inputs");
+  box.innerHTML = "";
+  _confirmInputs = null;
+  (inputs || []).forEach(it => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const lab = document.createElement("label");
+    lab.textContent = it.label;
+    const inp = document.createElement("input");
+    inp.type = "number"; inp.step = it.step || "any";
+    inp.id = "ov-in-" + it.key;
+    inp.value = it.value != null ? it.value : "";
+    row.appendChild(lab); row.appendChild(inp);
+    box.appendChild(row);
+  });
+  if (inputs && inputs.length) {
+    box.style.display = "block";
+    _confirmInputs = inputs;
+  } else {
+    box.style.display = "none";
+  }
+  _confirmCb = vals => {
+    if (account_key && (Date.now() - statusReceivedAt > 15000 || JSON.stringify(account_key) !== JSON.stringify(lastStatus && lastStatus.account_key))) {
+      alert("账户已切换，请重新确认"); return;
+    }
+    return cb(vals, account_key);
+  };
+  $("overlay").style.display = "flex";
+}
+function hideOverlay() { $("overlay").style.display = "none"; _confirmCb = null; _confirmInputs = null; }
+$("ov-ok").onclick = () => {
+  const cb = _confirmCb, inputs = _confirmInputs;
+  hideOverlay();
+  if (!cb) return;
+  if (inputs && inputs.length) {
+    const vals = {};
+    inputs.forEach(it => {
+      const raw = $("ov-in-" + it.key).value.trim();
+      vals[it.key] = raw === "" ? null : Number(raw);
+    });
+    cb(vals);
+  } else {
+    cb();
+  }
+};
+
+// ── 标签页切换 ────────────────────────────────────────────
+document.querySelectorAll("nav button[data-tab]").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    btn.classList.add("active");
+    $("tab-" + btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "strategies") loadStrategies();
+    if (btn.dataset.tab === "training") { loadDataFiles(); pollTraining(); }
+    if (btn.dataset.tab === "chart") { loadSRChart(true); loadPendingList(); }
+    if (btn.dataset.tab === "history") { loadHistory(); loadEquityChart(); }
+    if (btn.dataset.tab === "logs") loadLogView();
+  };
+});
+
+// ── 总览轮询 ──────────────────────────────────────────────
+let lastStatus = null;
+let statusReceivedAt = 0;
+let statusRequestId = 0;
+let historyRequestId = 0;
+let pendingRequestId = 0;
+let equityAccountKey = null;
+let equityRequestId = 0;
+function accountKey(account) {
+  if (!account || account.login == null) return null;
+  return [String(account.server || ""), String(account.login), String(account.currency || "")].join("\u001f");
+}
+function clearEquityChart(message) {
+  const canvas = $("eq-chart");
+  if (canvas) {
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  const legend = $("eq-legend");
+  if (legend) legend.innerHTML = "";
+  const meta = $("eq-chart-meta");
+  if (meta) meta.textContent = message;
+}
+async function refreshStatus(force = false) {
+  if (document.hidden && !force) return;
+  let st;
+  const request = ++statusRequestId;
+  try { st = await api("/api/status"); if (request !== statusRequestId) return; }
+  catch (e) {
+    $("hdr-runner").textContent = "服务未运行"; $("hdr-runner").className = "pill bad";
+    return;
+  }
+  lastStatus = st;
+  statusReceivedAt = Date.now();
+  const nextAccountKey = accountKey(st.account);
+  if (nextAccountKey !== equityAccountKey) {
+    equityAccountKey = nextAccountKey;
+    hideOverlay(); hideSrCtxMenu();
+    clearSRChart();
+    ++historyRequestId; ++pendingRequestId;
+    ["hs-closed", "hs-open", "hs-stats", "pend-list"].forEach(id => { if ($(id)) $(id).replaceChildren(); });
+    ["sltp-sl", "sltp-tp", "sltp-lot"].forEach(id => { if ($(id)) $(id).value = ""; });
+    ++qbState.request; qbState.loading = false; qbState.options = null; qbState.result = null;
+    $("qb-result").hidden = true; qbSymbolReadUI(""); qbBusy();
+    invalidateMt5Symbols();
+    if (nextAccountKey) ensureMt5Symbols();
+    equityRequestId += 1;  // 让旧账户在途响应失效，绝不覆盖新账户图表
+    clearEquityChart(nextAccountKey ? "账户已切换，正在读取此账户的历史曲线…" : "MT5 未连接，暂无历史曲线。");
+    if (nextAccountKey && document.querySelector("nav button.active")?.dataset.tab === "history") loadEquityChart();
+  }
+  window.__srvOff = st.server_offset_sec != null ? st.server_offset_sec
+    : (st.runner_status && st.runner_status.server_offset_sec) || 0;
+  const runnerOn = st.runner_alive;
+  $("hdr-runner").textContent = runnerOn ? "Runner 运行中" : "Runner 已停止";
+  $("hdr-runner").className = "pill " + (runnerOn ? "ok" : "gray");
+  const dry = st.config && st.config.dry_run !== false;
+  $("hdr-mode").textContent = dry ? "dry-run 演练" : "真实下单";
+  $("hdr-mode").className = "pill " + (dry ? "warn" : "bad");
+  if (st.account) {
+    $("hdr-mt5").textContent = "MT5 已连接";
+    $("hdr-mt5").className = "pill ok";
+    $("ov-account").innerHTML =
+      "<div class='kv'><span class='k'>账号</span><span>" + esc(st.account.login) + "</span></div>" +
+      "<div class='kv'><span class='k'>服务器</span><span>" + esc(st.account.server) + "</span></div>" +
+      "<div class='kv'><span class='k'>余额</span><span>" + st.account.balance + " " + esc(st.account.currency) + "</span></div>" +
+      "<div class='kv'><span class='k'>净值</span><span>" + st.account.equity + "</span></div>" +
+      "<div class='kv'><span class='k'>可用保证金</span><span>" + st.account.margin_free + "</span></div>";
+  } else {
+    $("hdr-mt5").textContent = "MT5 未连接";
+    $("hdr-mt5").className = "pill bad";
+    $("ov-account").innerHTML = "<div class='hint'>" + esc(st.mt5_error || "MT5 未连接") + "</div>";
+  }
+  const rs = st.runner_status || {};
+  // MT5 终端的“算法交易/AutoTrading”开关：关闭时真实下单会被 MT5 拒绝（retcode 10027）
+  const autoTrade = st.trade_allowed;
+  const badge = $("hdr-autotrade");
+  if (autoTrade === false) {
+    badge.style.display = "";
+    badge.textContent = "MT5 算法交易未开启";
+    badge.className = "pill bad";
+  } else if (autoTrade === true) {
+    badge.style.display = "";
+    badge.textContent = "MT5 算法交易已开启";
+    badge.className = "pill ok";
+  } else {
+    badge.style.display = "none";
+  }
+  const autoWarn = (autoTrade === false && !dry)
+    ? "<div class='danger-note'>MT5 终端的“算法交易/AutoTrading”未开启，真实下单会被 MT5 拒绝（retcode 10027）。请在 MT5 工具栏点亮该按钮。</div>"
+    : "";
+  $("ov-runner").innerHTML = (runnerOn
+    ? "<div class='kv'><span class='k'>状态</span><span style='color:var(--green)'>运行中</span></div>" +
+      "<div class='kv'><span class='k'>启动于</span><span>" + esc(rs.started_at || "—") + "</span></div>" +
+      "<div class='kv'><span class='k'>最近循环</span><span>" + esc(rs.last_loop || "—") + "</span></div>" +
+      "<div class='kv'><span class='k'>循环次数</span><span>" + (rs.loop_count || 0) + "</span></div>" +
+      (rs.last_error ? "<div class='kv'><span class='k'>最近错误</span><span style='color:var(--red)'>" + esc(rs.last_error) + "</span></div>" : "")
+    : "<div class='hint'>Runner 未运行。到「交易控制」页启动。<br>模式：" + (dry ? "dry-run 演练（不发真实订单）" : "真实下单") + "</div>") + autoWarn;
+  // 信号
+  const sig = rs.signals || {};
+  const syms = Object.keys(sig);
+  $("ov-signals").innerHTML = st.config && st.config.bindings && st.config.bindings.length
+    ? st.config.bindings.map(b => {
+        const s = sig[b.symbol];
+        if (!s) return "<tr><td>" + esc(b.symbol) + "</td><td class='hint'>" + esc(fileName(b.strategy_file)) +
+          "</td><td colspan='6' class='hint'>等待首个信号…</td></tr>";
+        const stTxt = s.state === "ok" ? "正常" : "<span style='color:var(--red)'>" + esc(s.state || "—") + " " + esc(s.message || "") + "</span>";
+        return "<tr><td>" + esc(b.symbol) + "</td><td class='hint'>" + esc(fileName(s.strategy)) +
+          "</td><td class='hint'>" + esc(s.timeframe || "H1") + "</td><td>" + fmtDir(s.direction) + "</td><td>" + (s.strength != null ? s.strength : "—") +
+          "</td><td>" + (s.position != null ? s.position : "—") + "</td><td>" + tsToStr(s.bar_time) +
+          "</td><td>" + stTxt + "</td></tr>";
+      }).join("")
+    : "<tr><td colspan='8' class='hint'>未绑定策略。到「策略库」页导入并绑定。</td></tr>";
+  // 持仓（与 MT5 实时同步，含手动仓位；列表结构，同品种可有多笔）
+  const posList = rs.positions || [];
+  const profitCls = v => v > 0 ? "long" : (v < 0 ? "short" : "flat");
+  $("ov-positions").innerHTML = posList.length
+    ? posList.map(p => {
+        const sym = p.symbol;
+        const dirTxt = p.direction === "BUY" ? '<span class="long">多</span>' : '<span class="short">空</span>';
+        const isReal = !p.dry_run;
+        const profitTxt = p.profit != null
+          ? "<span class='" + profitCls(p.profit) + "'>" + p.profit.toFixed(2) + (p.profit_pct != null ? "（" + p.profit_pct + "%）" : "") + "</span>"
+          : (p.profit_pct != null ? "<span class='" + profitCls(p.profit_pct) + "'>" + p.profit_pct + "%</span>" : "—");
+        const realizedTxt = p.realized != null
+          ? "<span class='" + profitCls(p.realized) + "'>" + p.realized.toFixed(2) + "</span>" +
+            (p.closed_volume > 0 ? "<div class='hint'>已平 " + p.closed_volume + "手</div>" : "")
+          : "—";
+        const actions = isReal
+          ? "<button class='btn small danger' onclick=\"closePosition(" + p.ticket + ",'" + esc(sym) + "')\">平仓</button> " +
+            "<button class='btn small ghost' onclick=\"editStop(" + p.ticket + ",'" + esc(sym) + "'," + (p.sl || 0) + "," + (p.current_price || 0) + ",'" + p.direction + "')\">止损</button> " +
+            "<button class='btn small ghost' onclick=\"editTarget(" + p.ticket + ",'" + esc(sym) + "'," + (p.tp || 0) + "," + (p.current_price || 0) + ",'" + p.direction + "')\">止盈</button>"
+          : "<span class='hint'>dry-run 演练</span>";
+        return "<tr><td>" + esc(sym) + "</td><td>" + dirTxt + "</td><td>" + p.volume +
+          "</td><td>" + p.open_price + "</td><td>" + (p.current_price != null ? p.current_price : "—") +
+          "</td><td>" + (p.sl || "—") + "</td><td>" + (p.tp || "—") +
+          "</td><td>" + profitTxt + "</td><td>" + realizedTxt + "</td><td class='hint'>" + esc(p.open_time || "—") +
+          "</td><td>" + (p.dry_run ? "dry-run 模拟" : "MT5 实仓") + "</td><td>" + actions + "</td></tr>";
+      }).join("")
+    : "<tr><td colspan='12' class='hint'>暂无持仓</td></tr>";
+  // 图表分析页的紧凑持仓速览
+  const chBox = $("ch-positions");
+  if (chBox) chBox.innerHTML = posList.length
+    ? posList.map(p => "<div class='kv'><span class='k'>" + esc(p.symbol) + " " +
+        (p.direction === "BUY" ? "<span class='long'>多</span>" : "<span class='short'>空</span>") + " " +
+        p.volume + "手</span><span>" + profitCls2Txt(p.profit) + " " +
+        "<button class='btn small danger' onclick=\"closePosition(" + p.ticket + ",'" + esc(p.symbol) + "')\">平仓</button></span></div>").join("")
+    : "<div class='hint'>暂无持仓。</div>";
+  function profitCls2Txt(v) { return v == null ? "—" : "<span class='" + (v > 0 ? "long" : (v < 0 ? "short" : "")) + "'>" + v.toFixed(2) + "</span>"; }
+  // 图表页「设置止盈止损」下拉与持仓同步（集合不变不重建，避免打断选择）
+  const sltpSel = $("sltp-pos");
+  if (sltpSel) {
+    const key = posList.map(p => p.ticket).join(",");
+    if (sltpSel.dataset.key !== key) {
+      sltpSel.dataset.key = key;
+      sltpSel.innerHTML = posList.length
+        ? posList.map(p => "<option value='" + p.ticket + "'>#" + p.ticket + " " + esc(p.symbol) + " " +
+            (p.direction === "BUY" ? "多" : "空") + " " + p.volume + "手</option>").join("")
+        : "<option value=''>（无持仓）</option>";
+    }
+  }
+  renderQuickSyms();
+  srChartSyncPosSelector();
+  // 动作
+  const acts = rs.actions || [];
+  $("ov-actions").textContent = acts.length ? acts.slice().reverse().map(a => "[" + a.time + "] " + a.action).join("\n") : "暂无动作";
+  // 控制页按钮状态
+  $("ctl-start").disabled = st.runner_process_alive;
+  $("ctl-stop").disabled = !st.runner_process_alive;
+  $("ctl-tolive").disabled = !dry;
+  $("ctl-todry").disabled = dry;
+  $("ctl-mode").textContent = dry ? "dry-run 演练" : "真实下单";
+  $("ctl-mode").className = "pill " + (dry ? "warn" : "bad");
+  $("ctl-runner-info").innerHTML = runnerOn
+    ? "PID " + esc(rs.pid) + "，启动于 " + esc(rs.started_at) + "，最近循环 " + esc(rs.last_loop)
+    : "未运行";
+}
+
+// ── 策略库 ────────────────────────────────────────────────
+async function loadStrategies() {
+  let data;
+  try { data = await api("/api/strategies"); }
+  catch (e) { $("st-list").innerHTML = "<span class='hint'>" + esc(e.message) + "</span>"; return; }
+  const isCand = n => (n || "").indexOf("_候选") >= 0;
+  const sorted = data.strategies.slice().sort((a, b) =>
+    ((isCand(a.name) ? 1 : 0) - (isCand(b.name) ? 1 : 0)) || String(a.name).localeCompare(String(b.name)));
+  const rows = sorted.map(s => {
+    const score = s.best_score != null ? "<span class='score'>" + s.best_score.toFixed(4) + "</span>" : "—";
+    const err = s.error ? "<tr><td colspan='6' class='hint' style='color:var(--red)'>" + esc(s.error) + "</td></tr>" : "";
+    const cand = isCand(s.name)
+      ? " <span class='pill warn' style='cursor:help' title='训练主策略受保护时另存的候选文件；对比验收后可手动替换主策略文件'>候选</span>" : "";
+    return "<tr>" +
+      "<td style='overflow-wrap:anywhere'>" + esc(s.name) + cand + "</td>" +
+      "<td>" + esc(s.symbol) + "</td><td>" + esc(s.timeframe) + "</td>" +
+      "<td>" + score + "</td>" +
+      "<td class='hint' title=\"" + esc(s.formula_decoded || "") + "\" style='overflow-wrap:anywhere'>" + esc(s.formula_decoded || "") + "</td>" +
+      "<td><div class='btn-col'>" +
+      "<button class='btn small ghost' data-file='" + esc(s.file) + "' data-symbol='" + esc(s.symbol) + "' onclick=\"quickBacktest(this.dataset.file, this.dataset.symbol)\">回测</button> " +
+      "<button class='btn small danger' onclick=\"delStrategy('" + esc(s.name) + "')\">删除</button></div></td></tr>" + err;
+  }).join("");
+  $("st-list").innerHTML = data.strategies.length
+    ? "<div class='strategy-table-wrap' role='region' aria-label='策略列表（窄屏可横向滚动）' tabindex='0'><table class='strategy-table'><colgroup><col style='width:26%'><col style='width:90px'><col style='width:52px'><col style='width:76px'><col><col style='width:76px'></colgroup>" +
+      "<thead><tr><th>文件</th><th>品种</th><th>周期</th><th>分数</th><th>公式</th><th>操作</th></tr></thead><tbody>" + rows + "</tbody></table></div>"
+    : "<div class='hint'>策略库为空。先到「训练」页训练，或把 .json 策略文件放进 strategies 文件夹。</div>";
+  // 绑定列表
+  $("bind-list").innerHTML = (data.bindings || []).length
+    ? data.bindings.map(b => "<tr><td>" + esc(b.symbol) + "</td><td class='hint'>" + esc(fileName(b.strategy_file)) +
+      "</td><td>" + b.lot + "</td><td><button class='btn small danger' onclick=\"unbind('" + esc(b.symbol) + "')\">解绑</button></td></tr>").join("")
+    : "<tr><td colspan='4' class='hint'>未绑定</td></tr>";
+  loadStrategyDropdowns();
+}
+async function loadStrategyDropdowns() {
+  try {
+    const data = await api("/api/strategies");
+    const opts = data.strategies.filter(s => !s.error)
+      .map(s => "<option value='" + esc(s.file) + "'>" +
+        (String(s.name).indexOf("_候选") >= 0 ? "【候选】" : "") + esc(s.name) +
+        " (" + (s.best_score != null ? s.best_score.toFixed(3) : "?") + ")</option>").join("");
+    $("bind-strategy").innerHTML = opts || "<option value=''>（无可用策略）</option>";
+  } catch (e) { /* 下拉刷新失败忽略 */ }
+}
+// 独立于离线 JobManager；关闭 dialog 不 abort 请求，整个页面只允许一个快速回测。
+const qbState = { file: "", symbol: "", loading: false, running: false, options: null, result: null, request: 0, opener: null };
+function qbError(text) {
+  $("qb-error").textContent = text || "";
+  $("qb-error").className = text ? "msg err" : "msg";
+}
+function qbBusy() {
+  const busy = qbState.loading || qbState.running;
+  $("qb-form").setAttribute("aria-busy", String(busy));
+  $("qb-run").disabled = busy || !qbState.options;
+  $("qb-symbol").disabled = qbState.running;
+  $("qb-bars").disabled = busy || !qbState.options;
+  $("qb-lot").disabled = busy || !qbState.options;
+  $("qb-slip").disabled = busy || !qbState.options;
+  $("qb-comm").disabled = busy || !qbState.options;
+  $("qb-retry").hidden = busy || !!qbState.options;
+  $("qb-progress").hidden = !busy;
+  $("qb-run").textContent = qbState.running ? "回测计算中…" : "运行回测（不下单）";
+}
+let qbSymbolReadState = "";   // "" | "loading" | "ok"
+function qbSymbolReadUI(state, message) {
+  qbSymbolReadState = state || "";
+  const btn = $("qb-symbol-read");
+  const note = $("qb-symbol-note");
+  if (!btn || !note) return;
+  if (state === "loading") {
+    btn.disabled = true;
+    btn.textContent = "读取中…";
+    note.textContent = "正在读取“" + $("qb-symbol").value.trim() + "”的手数范围与成本参数…";
+  } else if (state === "ok") {
+    btn.disabled = false;
+    btn.textContent = "读取此品种参数";
+    if (message) note.textContent = message;
+  } else {
+    btn.disabled = false;
+    btn.textContent = "读取此品种参数";
+  }
+}
+function requestQuickBacktestOptions() {
+  if (qbSymbolReadState === "loading") return;
+  return quickBacktest(qbState.file, $("qb-symbol").value.trim(), true);
+}
+function quickBacktestSymbolEdited() {
+  const typed = $("qb-symbol").value.trim();
+  if (typed === qbState.symbol && qbState.options && qbState.options.symbol === typed) return;
+  qbSymbolReadUI("", "");
+  ++qbState.request;  // 让旧品种的参数请求失效，绝不沿用旧品种的手数/成本范围
+  qbState.loading = false;
+  qbState.symbol = "";
+  qbState.options = null;
+  qbState.result = null;
+  $("qb-result").hidden = true;
+  $("qb-context").textContent = "品种已改为“" + (typed || "未填写") + "”；请读取此品种参数后再运行。";
+  $("qb-status").textContent = "品种已修改，尚未提交回测。";
+  qbError(typed ? "请先读取“" + typed + "”的参数；不同合约的手数范围、point 和成本口径可能不同。" : "请填写当前 MT5 中可见的回测品种。");
+  qbBusy();
+}
+function closeQuickBacktest() {
+  $("qb-dialog").close(); // 仅关闭显示，不代表任务取消
+}
+$("qb-dialog").addEventListener("close", () => {
+  if (qbState.opener && qbState.opener.isConnected) qbState.opener.focus();
+});
+function showQuickBacktest() {
+  if (!$("qb-dialog").open) {
+    qbState.opener = document.activeElement;
+    $("qb-dialog").showModal();
+    $("qb-close").focus();
+  }
+  requestAnimationFrame(drawQuickBacktest);
+}
+function qbNumber(value, digits) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? value.toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "—";
+}
+function qbNotes(notes) {
+  $("qb-notes").replaceChildren();
+  (notes || []).forEach(note => {
+    const li = document.createElement("li");
+    li.textContent = String(note);
+    $("qb-notes").appendChild(li);
+  });
+}
+function setQuickBacktestSymbol(symbol, strategySymbol) {
+  const input = $("qb-symbol");
+  if (document.activeElement !== input) input.value = symbol || strategySymbol || "";
+  $("qb-symbol-note").textContent = strategySymbol && symbol !== strategySymbol
+    ? "策略原记录品种：" + strategySymbol + "。本次仅改用所选品种模拟，不修改策略或绑定。"
+    : "本次只读取所选品种的最新已收盘 K 线；不会自动在 MT5 中显示品种，也不会修改策略或绑定。";
+}
+async function quickBacktest(file, symbol, force) {
+  // 即使关窗后点了另一个策略，也先显示仍在执行的任务，绝不重复提交。
+  if (qbState.running) {
+    showQuickBacktest();
+    $("qb-status").textContent = "仍在回测 " + fileName(qbState.file) + "，请等待完成后再选择其他策略。关闭窗口不会取消。";
+    return;
+  }
+  if (!force && (qbState.loading || qbState.result) && qbState.file === file && qbState.symbol === (symbol || "")) { showQuickBacktest(); return; }
+  qbState.file = file;
+  qbState.symbol = symbol || "";
+  qbState.options = null;
+  qbState.result = null;
+  qbState.loading = true;
+  const request = ++qbState.request;
+  $("qb-strategy").textContent = "策略：" + fileName(file);
+  setQuickBacktestSymbol(symbol, "");
+  $("qb-context").textContent = "";
+  $("qb-bars").value = "";
+  $("qb-lot").value = "";
+  $("qb-bars-help").textContent = "正在读取允许范围…";
+  $("qb-lot-help").textContent = "正在从当前配置读取默认手数…";
+  $("qb-result").hidden = true;
+  qbError("");
+  qbNotes(["正在读取后端成本和模拟规则；回测不会发送订单。"]);
+  $("qb-status").textContent = "正在读取策略、账户和回测参数…";
+  qbBusy();
+  showQuickBacktest();
+  qbSymbolReadUI("loading");
+  try {
+    const raw = await api("/api/backtest/quick/options?strategy_file=" + encodeURIComponent(file) + "&symbol=" + encodeURIComponent(qbState.symbol));
+    if (request !== qbState.request) return;
+    if (!raw || !raw.bars || !raw.lot) throw new Error("后端未返回有效的回测参数。");
+    const o = Object.assign({}, raw, { min_bars: raw.bars.min, max_bars: raw.bars.max, default_bars: raw.bars.default,
+      default_lot: raw.lot.default, lot_source: raw.lot.source, volume_min: raw.lot.min, volume_max: raw.lot.max, volume_step: raw.lot.step });
+    if (!o || !Number.isSafeInteger(o.min_bars) || !Number.isSafeInteger(o.max_bars) || o.min_bars <= 0 || o.max_bars < o.min_bars) {
+      throw new Error("后端未返回有效的 K 线数量范围，请确认快速回测接口版本。");
+    }
+    qbState.options = o;
+    qbState.symbol = o.symbol || qbState.symbol;
+    setQuickBacktestSymbol(o.symbol, o.strategy_symbol);
+    qbSymbolReadUI("ok", "已读取“" + (o.symbol || "—") + "”的参数：手数范围 " + qbNumber(o.volume_min, 2) + "–" + qbNumber(o.volume_max, 2) + " 手，步长 " + qbNumber(o.volume_step, 2) + "。可直接运行回测。");
+    $("qb-context").textContent = "回测品种：" + (o.symbol || "—") + " · 策略周期：" + (o.timeframe || "—") + " · 账户货币：" + (o.currency || "未提供");
+    $("qb-bars").min = o.min_bars;
+    $("qb-bars").max = o.max_bars;
+    $("qb-bars").value = Number.isSafeInteger(o.default_bars) ? o.default_bars : "";
+    $("qb-bars-help").textContent = "请求最新 " + o.min_bars + "–" + o.max_bars + " 根已收盘 K 线；另外读取 " + qbNumber(o.warmup_bars, 0) + " 根旧历史用于预热（不计入测试根数）。历史不足会报错，不改用离线缓存。";
+    $("qb-slip").value = o.costs && Number.isFinite(o.costs.slippage_points) ? o.costs.slippage_points : "0";
+    $("qb-comm").value = o.costs && Number.isFinite(o.costs.commission_per_lot_side) ? o.costs.commission_per_lot_side : "0";
+    $("qb-cost-help").textContent = "佣金单位：" + (o.currency || "账户货币") + "/手/单边；滑点单位：该品种 point。默认均为 0，不是券商实收费用；点差按历史逐 bar spread 近似，隔夜费按 0 计算。";
+    $("qb-lot").value = typeof o.default_lot === "number" && Number.isFinite(o.default_lot) && o.default_lot > 0 ? o.default_lot : "";
+    $("qb-lot").min = o.volume_min > 0 ? o.volume_min : "0";
+    $("qb-lot").max = o.volume_max > 0 ? o.volume_max : "";
+    $("qb-lot").step = o.volume_step > 0 ? o.volume_step : "any";
+    const source = { "config.bindings.lot": "当前策略绑定手数", "config.max_lot_per_trade": "当前配置单笔最大手数" }[o.lot_source] || o.lot_source || "当前用户配置";
+    $("qb-lot-help").textContent = ($("qb-lot").value ? "配置默认值来源：" + source + "（已按品种范围和步长校准）" : "当前配置未提供有效默认手数，请手动填写。") +
+      (o.volume_min > 0 && o.volume_max > 0 ? "；品种范围 " + o.volume_min + "–" + o.volume_max + " 手" : "") +
+      (o.volume_step > 0 ? "，步长 " + o.volume_step : "") + "。仅用于本次模拟，不保存配置。";
+    qbNotes(Array.isArray(o.limitations) && o.limitations.length ? o.limitations : ["后端未提供成本明细；不要将本次结果视为扣除全部成本的实盘净收益。"]);
+    $("qb-status").textContent = "参数已读取。确认根数、手数和成本口径后运行。";
+  } catch (e) {
+    if (request !== qbState.request) return;
+    qbState.options = null;
+    qbError("读取回测参数失败：" + e.message);
+    qbSymbolReadUI("", "");
+    $("qb-symbol-note").textContent = "读取失败：请确认该品种在当前 MT5 市场报价中可见，再点一次“读取此品种参数”。";
+    $("qb-status").textContent = "请选择当前 MT5 中可见的回测品种后重新读取参数；尚未提交回测。";
+  } finally {
+    if (request === qbState.request) { qbState.loading = false; qbBusy(); }
+  }
+}
+$("qb-form").addEventListener("submit", event => { event.preventDefault(); runQuickBacktest(); });
+async function runQuickBacktest() {
+  if (qbState.loading || qbState.running || !qbState.options) return;
+  const o = qbState.options, bars = Number($("qb-bars").value), lot = Number($("qb-lot").value);
+  qbError("");
+  if (!$("qb-bars").value.trim() || !Number.isSafeInteger(bars) || bars < o.min_bars || bars > o.max_bars) {
+    qbError("K 线根数必须为 " + o.min_bars + "–" + o.max_bars + " 之间的整数。"); $("qb-bars").focus(); return;
+  }
+  if (!$("qb-lot").value.trim() || !Number.isFinite(lot) || lot <= 0 || (o.volume_min > 0 && lot < o.volume_min) || (o.volume_max > 0 && lot > o.volume_max) ||
+      (o.volume_step > 0 && Math.abs(lot / o.volume_step - Math.round(lot / o.volume_step)) > 1e-7)) {
+    qbError("请填写有效的正手数，并满足品种的最小值、最大值和步长要求。"); $("qb-lot").focus(); return;
+  }
+  const slippage_points = Number($("qb-slip").value), commission_per_lot_side = Number($("qb-comm").value);
+  if (!$("qb-slip").value.trim() || !Number.isFinite(slippage_points) || slippage_points < 0 || slippage_points > 10000 ||
+      !$("qb-comm").value.trim() || !Number.isFinite(commission_per_lot_side) || commission_per_lot_side < 0 || commission_per_lot_side > 100000) {
+    qbError("滑点必须为 0–10000 点；每手单边佣金必须为 0–100000 账户货币。两项均须填写，可明确填 0。"); return;
+  }
+  const request = ++qbState.request, expectedAccount = equityAccountKey;
+  qbState.running = true;
+  qbState.result = null;
+  $("qb-result").hidden = true;
+  $("qb-status").textContent = "正在从 MT5 读取已收盘 K 线并模拟计算，可能需要一些时间。暂无百分比进度，请勿重复提交。";
+  qbBusy();
+  try {
+    const result = await api("/api/backtest/quick", { method: "POST", body: JSON.stringify({ strategy_file: qbState.file, symbol: qbState.symbol, bars, lot, slippage_points, commission_per_lot_side }) });
+    if (request !== qbState.request || expectedAccount !== equityAccountKey) return;
+    if (!result || result.ok !== true || !result.summary || !Number.isFinite(result.summary.net_profit)) throw new Error((result && (result.error || result.message)) || "回测接口未返回有效结果");
+    qbState.result = result;
+    renderQuickBacktest(result);
+    $("qb-status").textContent = "回测完成（模拟结果，未发送订单）。可调整参数重新运行。";
+  } catch (e) {
+    if (request !== qbState.request || expectedAccount !== equityAccountKey) return;
+    qbError("回测失败或连接中断：" + e.message);
+    $("qb-status").textContent = "未收到有效结果；如果连接中断，后台可能仍在计算。请勿立即重复提交。关闭窗口不代表取消。";
+  } finally {
+    qbState.running = false;
+    qbBusy();
+  }
+}
+function renderQuickBacktest(r) {
+  const currency = typeof r.currency === "string" && r.currency ? r.currency : "（货币未提供）";
+  const s = r.summary;
+  $("qb-profit").textContent = qbNumber(s.net_profit, 2) + " " + currency;
+  $("qb-profit").className = "v " + (s.net_profit > 0 ? "long" : s.net_profit < 0 ? "short" : "");
+  $("qb-drawdown").textContent = qbNumber(s.max_drawdown, 2) + " " + currency;
+  $("qb-trades").textContent = qbNumber(s.trades, 0);
+  $("qb-winrate").textContent = s.trades === 0 ? "—（无交易）" : typeof s.win_rate === "number" && Number.isFinite(s.win_rate) ? qbNumber(s.win_rate * 100, 2) + "%" : "—";
+  $("qb-result-meta").textContent = "本次结果 · " + (r.symbol || qbState.options.symbol || "—") + " " + (r.timeframe || qbState.options.timeframe || "—") +
+    " · 请求 " + qbNumber(r.bars_requested, 0) + " 根 / 实际 " + qbNumber(r.bars_used, 0) + " 根已收盘 K 线 · 固定 " + qbNumber(r.lot, 4) + " 手" +
+    " · 预热 " + qbNumber(r.warmup_bars, 0) + " 根 · 滑点假设 " + qbNumber(r.assumptions && r.assumptions.slippage_points, 2) + " 点 · 佣金假设 " + qbNumber(r.assumptions && r.assumptions.commission_per_lot_side, 2) + " " + currency + "/手/单边" +
+    " · 预计点差/滑点/佣金合计 " + qbNumber(s.total_cost, 2) + " " + currency + "（点差逐 bar 近似，隔夜费按 0）" +
+    (s.closed_trade_max_drawdown != null ? " · 已平仓交易最大回撤 " + qbNumber(s.closed_trade_max_drawdown, 2) + " " + currency : "") +
+    " · 如末尾仍持仓，则按最后一根收盘强制平仓";
+  if (Array.isArray(r.limitations) && r.limitations.length) qbNotes(r.limitations);
+  $("qb-chart-title").textContent = "模拟权益曲线（" + currency + "）";
+  $("qb-result").hidden = false;
+  requestAnimationFrame(drawQuickBacktest);
+}
+// 降采样为固定桶，保留桶内首尾与极值点，避免大数组整段渲染。
+function qbDownsample(points, maxPoints) {
+  if (points.length <= maxPoints) return points;
+  const step = points.length / maxPoints, out = [];
+  for (let b = 0; b < maxPoints; b++) {
+    const start = Math.floor(b * step), end = Math.min(points.length, Math.floor((b + 1) * step));
+    let first = points[start], last = points[end - 1], lo = first, hi = first;
+    for (let i = start + 1; i < end; i++) {
+      if (points[i][1] < lo[1]) lo = points[i];
+      if (points[i][1] > hi[1]) hi = points[i];
+    }
+    out.push(first, lo, hi, last);
+  }
+  return out.sort((a, b) => a[0] - b[0]).filter((p, i, arr) => i === 0 || p !== arr[i - 1]);
+}
+function drawQuickBacktest() {
+  if (document.hidden || !$("qb-dialog").open || !qbState.result) return;
+  const r = qbState.result;
+  const offset = typeof r.server_offset_sec === "number" ? r.server_offset_sec : serverOff();
+  const rawPoints = (Array.isArray(r.equity_curve) ? r.equity_curve : []).filter(p => p && Number.isFinite(p.time) && Number.isFinite(p.equity))
+    .map(p => [(p.time - offset) * 1000, p.equity]);
+  // 最多 400 桶 / 1600 点；峰谷保留，统计指标始终来自完整后端结果。
+  const points = qbDownsample(rawPoints, 400);
+  const canvas = $("qb-chart");
+  canvas.hidden = points.length < 2;
+  canvas.style.display = points.length < 2 ? "none" : "block";
+  $("qb-chart-help").textContent = points.length < 2 ? "后端未提供足够的权益采样点；上方统计仍可查看。" :
+    "横轴为 K 线开盘时间标签，数值按该根收盘估值；" + (r.server_offset_sec == null ? "服务器偏移未提供，使用页面当前偏移。" : "已校正 MT5 服务器偏移为本地时间。") +
+    "权益以 0 为起点累计盈亏（含浮盈浮亏与预计平仓成本），不是账户余额；纵轴自动缩放。" +
+    (rawPoints.length > points.length ? "曲线已降采样并保留各段峰谷，统计使用完整数据。" : "");
+  if (points.length < 2) return;
+  const maxLabel = points.reduce((n, p) => Math.max(n, qbNumber(p[1], 2).length), 0);
+  drawLineChart(canvas, points, { color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#4da3ff",
+    padL: Math.min(120, Math.max(58, maxLabel * 6 + 12)), fmt: v => qbNumber(v, 2) });
+}
+window.addEventListener("resize", () => requestAnimationFrame(drawQuickBacktest));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) requestAnimationFrame(drawQuickBacktest); });
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(drawQuickBacktest)).observe($("qb-chart"));
+async function delStrategy(name) {
+  askConfirm("删除策略", "确定删除 " + name + "？（若已绑定会同时解绑）", async (_v, account_key) => {
+    try {
+      const r = await api("/api/strategies/delete", { method: "POST", body: JSON.stringify({ name }) });
+      showMsg("st-msg", "已删除 " + (r.deleted || name), true);
+      loadStrategies();
+    } catch (e) { showMsg("st-msg", "删除失败：" + e.message, false); }
+  });
+}
+async function bindStrategy() {
+  const strategy_file = $("bind-strategy").value;
+  const symbol = $("bind-symbol").value.trim();
+  const lot = parseFloat($("bind-lot").value);
+  if (!strategy_file) { showMsg("bind-msg", "没有可用策略", false); return; }
+  if (!symbol) { showMsg("bind-msg", "请填写 MT5 品种名（注意下划线，如 ETHUSD_）", false); return; }
+  try {
+    await api("/api/strategies/bind", { method: "POST", body: JSON.stringify({ strategy_file, symbol, lot }) });
+    showMsg("bind-msg", "已绑定 " + symbol, true);
+    loadStrategies();
+  } catch (e) { showMsg("bind-msg", e.message, false); }
+}
+async function unbind(symbol) {
+  try {
+    await api("/api/strategies/unbind", { method: "POST", body: JSON.stringify({ symbol }) });
+    loadStrategies();
+  } catch (e) { alert(e.message); }
+}
+async function loadSymbols() {
+  const symbols = await ensureMt5Symbols(true);
+  if (symbols) $("symbol-sugg").innerHTML = "可选：" + symbols.slice(0, 30).map(esc).join("、");
+}
+
+let mt5Symbols = [];
+let mt5SymbolsKey = null;
+let mt5SymbolsAt = 0;
+let mt5SymbolsPending = null;
+function currentSymbolsKey() { return accountKey(lastStatus && lastStatus.account); }
+async function ensureMt5Symbols(force) {
+  const key = currentSymbolsKey();
+  if (!key) return [];
+  const fresh = !force && key === mt5SymbolsKey && Date.now() - mt5SymbolsAt < 5 * 60 * 1000;
+  if (fresh) return mt5Symbols;
+  if (mt5SymbolsPending) return mt5SymbolsPending;
+  mt5SymbolsPending = api("/api/mt5/symbols").then(data => {
+    const responseKey = Array.isArray(data.account_key) ? data.account_key.map(String).join("\u001f") : null;
+    // The terminal may have changed while this request was in flight.
+    if (responseKey !== key || key !== currentSymbolsKey()) return [];
+    mt5Symbols = Array.isArray(data.symbols) ? data.symbols.filter(s => typeof s === "string" && s) : [];
+    mt5SymbolsKey = key;
+    mt5SymbolsAt = Date.now();
+    const dl = $("mt5-symbol-list");
+    if (dl) dl.replaceChildren(...mt5Symbols.map(symbol => {
+      const option = document.createElement("option"); option.value = symbol; return option;
+    }));
+    return mt5Symbols;
+  }).catch(e => {
+    const msg = "无法读取当前 MT5 品种：" + (e.message || "未知错误");
+    $("symbol-sugg").textContent = msg;
+    $("qb-symbol-note").textContent = msg + "；仍可手动输入，但必须是市场报价中可见的品种。";
+    return null;
+  }).finally(() => { mt5SymbolsPending = null; });
+  return mt5SymbolsPending;
+}
+function invalidateMt5Symbols() {
+  mt5Symbols = []; mt5SymbolsKey = null; mt5SymbolsAt = 0;
+  const dl = $("mt5-symbol-list");
+  if (dl) dl.replaceChildren();
+}
+
+// ── 数据文件 ──────────────────────────────────────────────
+async function loadDataFiles() {
+  try {
+    const data = await api("/api/data/files");
+    $("tr-dir").textContent = data.data_dir;
+    if ($("cfg-datadir") && document.activeElement !== $("cfg-datadir")) {
+      $("cfg-datadir").value = data.data_dir;
+    }
+    const opts = data.files.map(f => "<option value='" + esc(f.path) + "'>" + esc(f.name) + " (" + (f.bars != null ? f.bars.toLocaleString() + "根, " : "") + f.size_mb + "MB, " + f.mtime + ")</option>").join("");
+    $("tr-file").innerHTML = opts || "<option value=''>（目录为空，请先导出或放入 Parquet 数据）</option>";
+    window._trainFiles = data.files || [];
+    updateTrainFileMeta(window._trainFiles);
+  } catch (e) {
+    $("tr-file-meta").innerHTML = "<span style='color:var(--red)'>数据文件列表加载失败：" + esc(e.message) + "</span>";
+  }
+}
+function updateTrainFileMeta(files) {
+  const selected = $("tr-file").value;
+  const f = (files || []).find(x => x.path === selected);
+  if (!f) {
+    $("tr-file-meta").innerHTML = "<span>请选择数据文件</span>";
+    return;
+  }
+  const range = f.start_time && f.end_time ? tsToStr(f.start_time) + " ~ " + tsToStr(f.end_time) : "时间范围未知";
+  $("tr-file-meta").innerHTML = "<span>品种/周期：" + esc(f.name.replace(/\.parquet$/i, "")) + "</span>" +
+    "<span>数据量：" + (f.bars != null ? f.bars.toLocaleString() + " 根" : "未知") + "</span>" +
+    "<span>时间：" + esc(range) + "</span>";
+}
+function setTrainPreset(steps) { $("tr-steps").value = steps; }
+let selectedResumeFile = "";   // 用户显式选择的续训检查点（空=自动用最新）
+async function loadCheckpoints() {
+  const data_file = $("tr-file").value;
+  const box = $("tr-ckpt-box");
+  if (!data_file) { box.innerHTML = "<span class='hint'>请先在上方选择数据文件。</span>"; return; }
+  box.innerHTML = "<span class='hint'>加载中…</span>";
+  try {
+    const r = await api("/api/training/checkpoints?data_file=" + encodeURIComponent(data_file));
+    const render = (list, kind) => list.map(c => {
+      const sel = selectedResumeFile === c.file;
+      const tagTxt = c.tag === r.tag ? "本周期" : esc(c.tag);
+      const delBtn = "<button class='btn small danger' onclick=\"deleteCkpt('" + esc(c.name) + "')\">删</button>";
+      const pickBtn = kind === "island" ? "" :
+        "<button class='btn small " + (sel ? "green" : "ghost") + "' onclick=\"pickResume('" +
+        esc(c.file).replace(/'/g, "\\'") + "')\">" + (sel ? "已选" : "从此续训") + "</button> ";
+      const stepTxt = (kind === "island" ? "岛（已停用）" : "") + c.step + " 步";
+      return "<tr><td>" + stepTxt + "</td>" +
+        "<td class='hint'>" + tagTxt + "</td>" +
+        "<td>" + esc(c.mtime) + "</td><td>" + c.size_mb + "MB</td>" +
+        "<td>" + pickBtn + delBtn + "</td></tr>";
+    }).join("");
+    const rows = render(r.single, "single") + render(r.island, "island");
+    box.innerHTML = (r.single.length || r.island.length)
+      ? "<div class='hint'>“" + esc(r.tag) + "” 相关检查点（含旧命名/其它周期；点“从此续训”选起点，点“删”清理占用）：</div>" +
+        "<table style='border-collapse:collapse;width:100%;margin-top:4px'>" +
+        "<tr class='hint'><td>步数</td><td>周期</td><td>时间</td><td>大小</td><td>操作</td></tr>" + rows + "</table>" +
+        "<div class='hint' style='margin-top:4px'>不选则默认从本周期最新检查点续训。" +
+        (selectedResumeFile ? "当前已选：" + esc(selectedResumeFile.split(/[\\/]/).pop()) : "") + "</div>"
+      : "<div class='hint'>该品种还没有任何检查点（全新训练）。</div>";
+  } catch (e) { box.innerHTML = "<span class='hint'>加载失败：" + esc(e.message) + "</span>"; }
+}
+function pickResume(file) {
+  selectedResumeFile = (selectedResumeFile === file) ? "" : file;
+  if (selectedResumeFile) $("tr-scratch").checked = false;  // 选续训点就不是从头训练
+  loadCheckpoints();
+}
+async function deleteCkpt(name) {
+  if (!confirm("确认删除检查点 " + name + "？此操作不可撤销。")) return;
+  try {
+    const r = await api("/api/training/checkpoint/delete", { method: "POST", body: JSON.stringify({ name }) });
+    showMsg("tr-msg", r.message + (r.freed_mb ? "，释放 " + r.freed_mb + "MB" : ""), true);
+    if (selectedResumeFile && selectedResumeFile.endsWith(name)) selectedResumeFile = "";
+    loadCheckpoints();
+  } catch (e) { showMsg("tr-msg", e.message, false); }
+}
+async function startDirectTraining() {
+  const symbol = $("mt5-symbol").value.trim();
+  const steps = parseInt($("tr-steps").value, 10) || 0;
+  const bars = parseInt($("mt5-bars").value, 10) || 10000;
+  const timeframe = $("mt5-tf").value;
+  if (!symbol) { showMsg("tr-msg", "请填写 MT5 品种", false); return; }
+  if (bars < 800) { showMsg("tr-msg", "K线数量至少 800 根", false); return; }
+  if (_trReq > 0 || _trRunning) return;
+  _trReq++; syncTrainingButtons();
+  showMsg("tr-msg", "正在启动：MT5 获取 " + timeframe + " → 保存数据 → 训练…", true);
+  try {
+    await api("/api/training/start", { method: "POST", body: JSON.stringify({ direct_mt5: true, symbol, bars, timeframe, steps, from_scratch: $("tr-scratch").checked, resume_file: selectedResumeFile }) });
+    showMsg("tr-msg", "已启动：MT5 获取 " + timeframe + " → 保存数据 → 开始训练", true);
+  } catch (e) { showMsg("tr-msg", e.message, false); }
+  _trReq--; syncTrainingButtons();
+  pollTraining();
+}
+async function saveDataDir() {
+  const dir = $("cfg-datadir").value.trim();
+  if (!dir) { showMsg("tr-msg", "请填写数据目录", false); return; }
+  try {
+    await api("/api/config", { method: "PUT", body: JSON.stringify({ kline_cache_dir: dir }) });
+    showMsg("tr-msg", "数据目录已保存：" + dir, true);
+    loadDataFiles();
+  } catch (e) { showMsg("tr-msg", e.message, false); }
+}
+function equityDays() {
+  const el = $("eq-days");
+  if (!el) return 90;
+  const v = parseInt(el.value, 10);
+  return Number.isFinite(v) && v >= 1 && v <= 365 ? v : 90;
+}
+function reloadEquityChart() {
+  equityRequestId += 1;
+  clearEquityChart("正在按所选时间范围重新读取历史曲线…");
+  loadEquityChart();
+}
+async function loadEquityChart() {
+  if (document.hidden) return;
+  const requestId = ++equityRequestId;
+  const expectedKey = equityAccountKey;
+  try {
+    const r = await api("/api/equity/history?days=" + equityDays());
+    const responseKey = Array.isArray(r.account_key) ? r.account_key.map(String).join("\u001f") : null;
+    if (requestId !== equityRequestId || responseKey !== expectedKey) return;
+    // 历史余额：由 MT5 成交流水反推（MT5 不保存历史净值）；在线采样：[时间, 净值, 余额?]
+    const histPts = (r.history || []).map(p => [p[0] * 1000, p[1]]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    const online = (r.points || []).map(p => [p[0] * 1000, p[1], p.length > 2 ? p[2] : null]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    const lastHistT = histPts.length ? histPts[histPts.length - 1][0] : -1;
+    // 余额线 = 历史段 + 在线采样里的余额列（只取晚于历史段的点，避免折返）
+    const balPts = histPts.concat(online.filter(p => p[2] != null && Number.isFinite(p[2]) && p[0] > lastHistT).map(p => [p[0], p[2]]));
+    const eqPts = online.map(p => [p[0], p[1]]);
+    const series = [{ points: balPts, color: "#4da3ff", label: "余额（已实现盈亏）", fill: false }];
+    if (eqPts.length >= 2) series.push({ points: eqPts, color: "#2ecc71", label: "净值（含持仓浮动盈亏）" });
+    drawSeriesChart($("eq-chart"), series, { fmt: v => v.toFixed(0), legendEl: "eq-legend" });
+    const ys = balPts.concat(eqPts).map(p => p[1]);
+    $("eq-chart-meta").textContent = ys.length >= 2
+      ? "MT5 不保存历史净值：过去一段只能按成交流水反推「余额」（蓝线）；页面开着时每分钟采样「净值」（绿线），" +
+        "持仓时含浮动盈亏所以会波动，无持仓时与余额重合｜所选范围 " + equityDays() + " 天，期间 " +
+        Math.min.apply(null, ys).toFixed(2) + " ~ " + Math.max.apply(null, ys).toFixed(2)
+      : "此账户在所选的 " + equityDays() + " 天内没有足够的历史曲线数据；页面保持打开后会每分钟采样净值。";
+    const coverage = r.sample_coverage;
+    if (coverage) $("eq-chart-meta").textContent += "｜在线净值采样 " + coverage.count + " 点" +
+      (coverage.start ? "，覆盖 " + new Date(coverage.start * 1000).toLocaleString() + " 至 " + new Date(coverage.end * 1000).toLocaleString() : "，尚未积累") + "（不代表所选范围的完整历史净值）";
+  } catch (e) {
+    if (requestId === equityRequestId) clearEquityChart("历史曲线读取失败：" + (e.message || "未知错误") + "。已清除旧账户数据，可稍后刷新。");
+  }
+}
+async function loadTrainCurve() {
+  if (document.hidden) return;
+  try {
+    const r = await api("/api/training/curve");
+    const pts = (r.points || []).map(p => [p[0], p[1]]);
+    drawLineChart($("tr-chart"), pts, { color: "#4da3ff", fmt: v => v.toFixed(2),
+      xFmt: t => "第" + Math.round(t) + "步" });
+    const skipped = r.skipped_invalid ? "｜已跳过 " + r.skipped_invalid + " 个无效初始分数" : "";
+    $("tr-chart-meta").textContent = pts.length
+      ? "品种 " + esc(r.symbol) + "｜已记录 " + pts.length + " 个有效训练步｜当前最优 " + (r.best != null ? r.best : "—") + skipped
+      : "暂无有效训练分数；训练尚未产生可比较的 best_score。";
+  } catch (e) {
+    const canvas = $("tr-chart");
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    $("tr-chart-meta").textContent = "训练分数曲线读取失败：" + (e.message || "未知错误") + "。可刷新页面后重试。";
+  }
+}
+
+// ── 训练 ──────────────────────────────────────────────────
+let _trReq = 0;                       // 进行中的启动/停止请求数（防重复提交）
+let _trRunning = false;               // 后端最近一次报告的训练状态
+function syncTrainingButtons() {
+  // busy = 启动/停止请求还在路上；此时两个按钮都锁，避免旧响应提前解锁
+  const busy = _trReq > 0;
+  const start1 = $("tr-start"), stop1 = $("tr-stop");
+  if (start1) start1.disabled = busy || _trRunning;
+  if (stop1) stop1.disabled = busy || !_trRunning;
+  const direct = $("tr-direct-start");
+  if (direct) direct.disabled = busy || _trRunning;
+}
+async function startTraining() {
+  const data_file = $("tr-file").value;
+  if (!data_file) { showMsg("tr-msg", "请选择数据文件", false); return; }
+  if (_trReq > 0 || _trRunning) return;
+  const steps = parseInt($("tr-steps").value, 10) || 0;
+  const from_scratch = $("tr-scratch").checked;
+  _trReq++; syncTrainingButtons();
+  showMsg("tr-msg", "正在启动训练…", true);
+  try {
+    const r = await api("/api/training/start", { method: "POST", body: JSON.stringify({ data_file, steps, from_scratch, resume_file: selectedResumeFile }) });
+    showMsg("tr-msg", "训练已启动（完成后策略自动保存到 strategies/）", true);
+  } catch (e) { showMsg("tr-msg", e.message, false); }
+  _trReq--; syncTrainingButtons();
+  pollTraining();
+}
+async function stopTraining() {
+  if (_trReq > 0) return;
+  _trReq++; syncTrainingButtons();
+  showMsg("tr-msg", "正在停止：等待训练进程安全保存后退出…", true);
+  try {
+    const r = await api("/api/training/stop", { method: "POST" });
+    showMsg("tr-msg", r.message || "已停止", true);
+  } catch (e) { showMsg("tr-msg", e.message, false); }
+  _trReq--; syncTrainingButtons();
+  pollTraining();
+}
+let _trPace = 0;                      // 平滑后的步速（秒/步）
+let _trLast = null;                   // 上次采样 {step, t, started_at}
+async function pollTraining() {
+  if (document.hidden) return;
+  try {
+    const s = await api("/api/training/status");
+    _trRunning = !!s.running;
+    syncTrainingButtons();
+    const p = s.progress || {};
+    const info = s.info || {};
+    let head = s.running ? "训练中（PID 见日志）" : "未运行";
+    if (p.step != null) head += " — 步数 " + p.step + "/" + (p.total || "?");
+    if (p.best != null) head += "，当前最优 " + p.best;
+    if (!s.running && s.exit_code != null) head += "（退出码 " + s.exit_code + (s.exit_code === 0 ? "，成功" : "，失败") + "）";
+    $("tr-progress").innerHTML = "<span>" + esc(head) + "</span><span>" + (p.step != null && p.total ? Math.min(100, Math.round(p.step / p.total * 100)) + "%" : "—") + "</span>";
+    const pct = p.step != null && p.total ? Math.min(100, Math.max(0, p.step / p.total * 100)) : (s.running ? 3 : 0);
+    $("tr-progress-bar").style.width = pct + "%";
+    $("tr-status").textContent = s.running ? "训练进程正在后台运行；可以切换标签页，训练不会中断。「停止训练」会安全保存进度后退出。" : (s.exit_code === 0 ? "训练已完成。请到「策略库」检查并手动绑定策略。" : "尚未开始训练，或上一次训练已结束。请查看日志了解详情。");
+    $("tr-log").textContent = s.log_tail || "暂无日志";
+    // ── 信息面板：正在训练什么 / 跑到哪 / 多快 ─────────────────────
+    if (s.running) {
+      const nowS = Date.now() / 1000;
+      const started = s.started_at ? new Date(s.started_at.replace("-", "/").replace("-", "/")).getTime() / 1000 : nowS;
+      if (!_trLast || _trLast.started_at !== s.started_at) { _trLast = { step: p.step, t: nowS, started_at: s.started_at }; _trPace = 0; }
+      else if (p.step != null && _trLast.step != null && p.step > _trLast.step) {
+        const inst = (nowS - _trLast.t) / (p.step - _trLast.step);
+        if (_trPace) _trPace = _trPace * 0.5 + inst * 0.5; else _trPace = inst;
+        _trLast = { step: p.step, t: nowS, started_at: s.started_at };
+      }
+      const runMin = Math.max(0, (nowS - started) / 60);
+      const kv = (k, v) => "<div class='kv'><span class='k'>" + k + "</span><span>" + v + "</span></div>";
+      let html = "";
+      html += kv("品种 / 周期", info.symbol ? esc(info.symbol) + " · " + esc(info.timeframe || "?") : "—");
+      html += kv("训练引擎", esc(info.engine === "single" ? "单引擎" : info.engine || "—"));
+      html += kv("本次新增步数", info.additional_steps > 0 ? info.additional_steps : "自动补到总步数");
+      html += kv("起跑方式", info.from_scratch ? "从头训练（新随机种子）" : "续训（检查点）");
+      if (p.step != null && p.total) html += kv("进度", p.step + " / " + p.total + " 步");
+      if (p.best != null) html += kv("当前最优", p.best);
+      if (_trPace) {
+        html += kv("步速", _trPace.toFixed(1) + " 秒/步" +
+          (_trPace > 40 ? " <span style='color:var(--orange)'>（偏慢：机器可能降频/被抢占）</span>" : ""));
+        if (p.total && p.step != null && p.total > p.step)
+          html += kv("预计剩余", Math.round((p.total - p.step) * _trPace / 60) + " 分钟");
+      }
+      html += kv("已运行", runMin >= 60 ? (runMin / 60).toFixed(1) + " 小时" : Math.round(runMin) + " 分钟");
+      $("tr-info").innerHTML = html;
+    } else {
+      $("tr-info").innerHTML = "<div class='hint'>未运行。</div>";
+      _trLast = null;
+    }
+    // 训练产物实时状态
+    const art = s.artifacts || {};
+    if (art.checkpoints != null) {
+      $("tr-artifacts").innerHTML =
+        "<div class='kv'><span class='k'>检查点</span><span>" + art.checkpoints + " 个，共 " + art.checkpoints_mb + " MB（每品种+周期仅留最近 2 个）</span></div>" +
+        "<div class='kv'><span class='k'>策略文件</span><span>" + art.strategies + " 个（strategies/）</span></div>" +
+        "<div class='kv'><span class='k'>训练日志</span><span>logs/train_*.log</span></div>";
+    }
+    loadTrainCurve();
+  } catch (e) {
+    // 读取失败：保留最后一次进度显示，只标注状态过期时间，恢复后自动覆盖
+    const el = $("tr-status");
+    if (el) el.textContent = "训练状态暂时读取失败（" + new Date().toLocaleTimeString() +
+      "）；以下为最后一次成功数据，稍后自动重试。";
+  }
+}
+
+// ── 交易控制 ──────────────────────────────────────────────
+async function startRunner() {
+  try { const r = await api("/api/runner/start", { method: "POST" }); showMsg("ctl-msg", r.message || "已启动", true); }
+  catch (e) { showMsg("ctl-msg", e.message, false); }
+  setTimeout(refreshStatus, 2500);
+}
+async function stopRunner() {
+  askConfirm("停止 Runner", "确定停止自动交易进程？", async (_v, account_key) => {
+    try { const r = await api("/api/runner/stop", { method: "POST" }); showMsg("ctl-msg", r.message, true); }
+    catch (e) { showMsg("ctl-msg", e.message, false); }
+    setTimeout(refreshStatus, 2000);
+  });
+}
+async function restartRunnerForMode(label, expectedAccountKey = null) {
+  // Runner 的 dry/live 台账固定在启动时，不能只热改模式后沿用旧进程。
+  showMsg("ctl-msg", label + "：正在停止 Runner（最多等 15 秒安全退出）…", true);
+  try {
+    await api("/api/runner/stop", { method: "POST" });
+    const status = await api("/api/status");
+    if (status.runner_process_alive || status.runner_alive) {
+      throw new Error("旧 Runner 尚未退出，已取消自动启动");
+    }
+    if (expectedAccountKey && JSON.stringify(status.account_key) !== JSON.stringify(expectedAccountKey)) {
+      throw new Error("MT5 账户已变化或断开，已取消自动启动，请重新确认账户");
+    }
+    showMsg("ctl-msg", label + "：正在启动 Runner…", true);
+    const r = await api("/api/runner/start", { method: "POST" });
+    if (!r.pid) throw new Error(r.message || "未确认新 Runner 已启动");
+    showMsg("ctl-msg", label + "：已启动新 Runner，正在连接并核对状态；请留意运行状态和日志。", true);
+  } catch (e) {
+    showMsg("ctl-msg", label + "：自动重启未完成（" + e.message + "），请在「交易控制」检查运行状态。", false);
+  }
+  setTimeout(refreshStatus, 2500);
+}
+function askGoLive() {
+  askConfirm("切换为真实下单",
+    "确认让 Runner 向 MT5 发送真实订单？\n\n· 策略信号将直接开平仓\n· 保存后 Runner 会自动重启生效\n· 如不确定，请继续保持 dry-run",
+    async (_v, account_key) => {
+      showMsg("ctl-msg", "正在保存真实下单模式…", true);
+      try {
+        const result = await api("/api/config", { method: "PUT", body: JSON.stringify(accountPayload(account_key, { dry_run: false })) });
+        fillRiskForm(result.config || {});
+        const wasAlive = !!(lastStatus && (lastStatus.runner_alive || lastStatus.runner_process_alive));
+        if (wasAlive) await restartRunnerForMode("已切换为真实下单", account_key);
+        else { showMsg("ctl-msg", "已保存为真实下单模式；Runner 当前未运行，下次启动即按新模式运行。", true); await refreshStatus(); }
+      } catch (e) { showMsg("ctl-msg", "切换失败：" + e.message, false); }
+    });
+}
+async function setDryRun(dry) {
+  try {
+    const result = await api("/api/config", { method: "PUT", body: JSON.stringify({ dry_run: dry }) });
+    fillRiskForm(result.config || {});
+    if (!dry) { showMsg("ctl-msg", "已保存为真实下单模式；Runner 当前未运行，下次启动即按新模式运行。", true); }
+    else {
+      const wasAlive = !!(lastStatus && (lastStatus.runner_alive || lastStatus.runner_process_alive));
+      if (wasAlive) await restartRunnerForMode("已切回 dry-run");
+      else showMsg("ctl-msg", "已切回 dry-run 演练模式；Runner 当前未运行，下次启动即按新模式运行。", true);
+    }
+  } catch (e) { showMsg("ctl-msg", "切换失败：" + e.message, false); }
+  await refreshStatus();
+}
+async function saveLimits() {
+  const payload = {
+    min_trade_exposure: parseFloat($("cfg-exposure").value),
+    max_lot_per_trade: parseFloat($("cfg-maxlot").value),
+    max_open_positions: parseInt($("cfg-maxpos").value, 10),
+  };
+  try {
+    await api("/api/config", { method: "PUT", body: JSON.stringify(payload) });
+    showMsg("ctl-msg", "已保存（Runner 运行中会热更新）", true);
+  } catch (e) { showMsg("ctl-msg", e.message, false); }
+}
+
+// ── 风控参数 ──────────────────────────────────────────────
+function addLevel(trigger, lock) {
+  const tb = $("rk-levels");
+  const tr = document.createElement("tr");
+  tr.innerHTML = "<td class='hint' draggable='true' title='按住拖动调整显示顺序' style='cursor:grab;text-align:center;user-select:none'>⠿</td>" +
+    "<td><input type='number' step='0.005' min='0' value='" + (trigger != null ? trigger : 0.01) + "' aria-label='浮盈触发百分比'></td>" +
+    "<td><input type='number' step='0.005' min='0' value='" + (lock != null ? lock : 0) + "' aria-label='锁定利润百分比'></td>" +
+    "<td><button class='btn small danger' onclick='this.closest(\"tr\").remove()'>删</button></td>";
+  tb.appendChild(tr);
+}
+(function bindLevelDnD() {
+  const tb = $("rk-levels");
+  if (!tb || tb.dataset.dnd) return;
+  tb.dataset.dnd = "1";
+  let dragTr = null;
+  tb.addEventListener("dragstart", e => {
+    const handle = e.target.closest("td[draggable='true']");
+    dragTr = handle ? handle.closest("tr") : null;
+    if (dragTr) e.dataTransfer.setData("text/plain", "level");
+  });
+  tb.addEventListener("dragover", e => {
+    if (!dragTr) return;
+    e.preventDefault();
+    const over = e.target.closest("tr");
+    if (over && over !== dragTr && over.parentElement === tb) {
+      const rect = over.getBoundingClientRect();
+      const before = (e.clientY - rect.top) < rect.height / 2;
+      tb.insertBefore(dragTr, before ? over : over.nextSibling);
+    }
+  });
+  tb.addEventListener("drop", e => e.preventDefault());
+  tb.addEventListener("dragend", () => { dragTr = null; });
+})();
+async function saveRisk() {
+  const cooldownField = $("rk-reentry-cooldown");
+  const cooldown = Number(cooldownField.value);
+  if (!cooldownField.value.trim() || !Number.isSafeInteger(cooldown) || cooldown < 0) {
+    showMsg("rk-msg", "平仓后冷却秒数必须是大于等于 0 的整数", false);
+    cooldownField.focus();
+    return;
+  }
+  const levels = [];
+  document.querySelectorAll("#rk-levels tr").forEach(tr => {
+    const ins = tr.querySelectorAll("input");
+    if (ins.length < 2) return;
+    const t = parseFloat(ins[0].value);
+    const l = parseFloat(ins[1].value);
+    if (!isNaN(t) && !isNaN(l)) levels.push([t / 100, l / 100]);   // 界面填百分比，配置存小数
+  });
+  levels.sort((a, b) => a[0] - b[0]);
+  const payload = {
+    risk: {
+      enable_price_monitor: $("rk-enabled").checked,
+      price_monitor_interval: parseInt($("rk-interval").value, 10),
+      stop_loss_pct: -(Math.abs(parseFloat($("rk-sl").value)) / 100),
+      breakeven_levels: levels,
+      reentry_cooldown_sec: cooldown,
+    }
+  };
+  try {
+    await api("/api/config", { method: "PUT", body: JSON.stringify(payload) });
+    showMsg("rk-msg", "风控参数已保存（Runner 运行中会热更新）", true);
+  } catch (e) { showMsg("rk-msg", e.message, false); }
+}
+function fillRiskForm(cfg) {
+  const r = cfg.risk || {};
+  $("rk-enabled").checked = r.enable_price_monitor !== false;
+  $("rk-interval").value = r.price_monitor_interval || 10;
+  $("rk-reentry-cooldown").value = r.reentry_cooldown_sec != null ? r.reentry_cooldown_sec : 60;
+  $("rk-sl").value = Math.abs((r.stop_loss_pct != null ? r.stop_loss_pct : -0.02) * 100).toFixed(1);
+  $("rk-levels").innerHTML = "";
+  (r.breakeven_levels || [[0.01, 0], [0.02, 0.01], [0.03, 0.02], [0.04, 0.03]])
+    .forEach(l => addLevel(l[0] * 100, l[1] * 100));   // 配置存小数，界面按百分比显示
+  // S/R 优化（%字段按百分比显示）
+  $("rk-sr-enabled").checked = r.sr_enabled !== false;
+  $("rk-sr-partial").checked = r.sr_partial_enabled !== false;
+  $("rk-sr-partial-frac").value = ((r.sr_partial_fraction != null ? r.sr_partial_fraction : 0.5) * 100).toFixed(0);
+  $("rk-sr-partial-model").checked = r.sr_partial_use_model !== false;
+  $("rk-sr-partial-phold").value = ((r.sr_partial_min_phold != null ? r.sr_partial_min_phold : 0.55) * 100).toFixed(0);
+  $("rk-sr-buffer").value = r.sr_buffer_atr != null ? r.sr_buffer_atr : 0.25;
+  $("rk-sr-tpbuffer").value = r.sr_tp_buffer_atr != null ? r.sr_tp_buffer_atr : 0.1;
+  $("rk-sr-minsl").value = ((r.sr_min_sl_pct != null ? r.sr_min_sl_pct : 0.004) * 100).toFixed(1);
+  $("rk-sr-maxsl").value = ((r.sr_max_sl_pct != null ? r.sr_max_sl_pct : 0.03) * 100).toFixed(1);
+  $("rk-sr-mintp").value = ((r.sr_min_tp_pct != null ? r.sr_min_tp_pct : 0.006) * 100).toFixed(1);
+  $("rk-sr-maxtp").value = ((r.sr_max_tp_pct != null ? r.sr_max_tp_pct : 0.06) * 100).toFixed(1);
+  $("cfg-exposure").value = cfg.min_trade_exposure != null ? cfg.min_trade_exposure : 0.7;
+  $("cfg-maxlot").value = cfg.max_lot_per_trade != null ? cfg.max_lot_per_trade : 1.0;
+  $("cfg-maxpos").value = cfg.max_open_positions != null ? cfg.max_open_positions : 3;
+  fillSRSymbolOptions(cfg);
+}
+async function saveSR() {
+  const num = (id, dft) => { const v = parseFloat($(id).value); return isNaN(v) ? dft : v; };
+  const payload = { risk: {
+    sr_enabled: $("rk-sr-enabled").checked,
+    sr_partial_enabled: $("rk-sr-partial").checked,
+    sr_partial_fraction: Math.min(0.9, Math.max(0.1, Math.abs(num("rk-sr-partial-frac", 50)) / 100)),
+    sr_partial_use_model: $("rk-sr-partial-model").checked,
+    sr_partial_min_phold: Math.min(0.95, Math.max(0.05, Math.abs(num("rk-sr-partial-phold", 55)) / 100)),
+    sr_buffer_atr: num("rk-sr-buffer", 0.25),
+    sr_tp_buffer_atr: num("rk-sr-tpbuffer", 0.1),
+    sr_min_sl_pct: Math.abs(num("rk-sr-minsl", 0.4)) / 100,
+    sr_max_sl_pct: Math.abs(num("rk-sr-maxsl", 3)) / 100,
+    sr_min_tp_pct: Math.abs(num("rk-sr-mintp", 0.6)) / 100,
+    sr_max_tp_pct: Math.abs(num("rk-sr-maxtp", 6)) / 100,
+  } };
+  try {
+    await api("/api/config", { method: "PUT", body: JSON.stringify(payload) });
+    showMsg("rk-sr-msg", "S/R 设置已保存（Runner 运行中自动热更新）", true);
+  } catch (e) { showMsg("rk-sr-msg", e.message, false); }
+}
+function fillSRSymbolOptions(cfg) {
+  const inp = $("sr-chart-symbol");
+  if (!inp) return;
+  // 默认值：第一个绑定的品种；用户已有输入永远不覆盖。
+  if (!inp.value) {
+    const bound = (cfg.bindings || []).map(b => b.symbol).filter(Boolean);
+    inp.value = bound[0] || "ETHUSD_";
+  }
+  ensureMt5Symbols();
+  if (!srChart.candles.length) loadSRChart();
+}
+
+// ── 实时 K 线与关键位（总览）─────────────────────────────
+const srChart = {
+  candles: [], forming: null, zones: [], meta: {}, trades: [], markers: [],
+  pendings: [],          // 当前挂单（含手动下的，全部 magic）
+  draft: null,           // 挂单草稿：{side, symbol, price, sl, tp, lot}，可拖动后确认
+  barsVis: 120, viewEnd: null,   // viewEnd=null 跟随最新；否则为最右可见 bar 索引
+  hover: null, drag: null, lineDrag: null, loading: false, layout: null,
+};
+function srChartBarSec() {
+  return { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400 }[
+    srChart.loadedTimeframe || ($("sr-chart-tf") ? $("sr-chart-tf").value : "H1")] || 3600;
+}
+function srChartAll() { return srChart.forming ? srChart.candles.concat([srChart.forming]) : srChart.candles; }
+function srTradeBarIndex(candles, timestamp, barSec) {
+  const ts = Number(timestamp);
+  if (!candles.length || !Number.isFinite(ts) || !(barSec > 0)) return null;
+  let lo = 0, hi = candles.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (Number(candles[mid][0]) <= ts) lo = mid + 1;
+    else hi = mid;
+  }
+  const index = lo - 1;
+  // 休市/缺失区间没有对应 K 线，不能用连续时间推算成别的交易时段。
+  return index >= 0 && ts < Number(candles[index][0]) + barSec ? index : null;
+}
+function srTradeMarkers(candles, trades, layout, barSec, currency) {
+  const { start, end, padL, padT, plotW, plotH, barsVis, lo, hi } = layout;
+  const markers = [], links = [];
+  const point = (time, price) => {
+    const index = srTradeBarIndex(candles, time, barSec), value = Number(price);
+    if (index == null || !Number.isFinite(value) || !(value > 0)) return null;
+    return { index, x: padL + (index - start + 0.5) * plotW / barsVis,
+      y: padT + (hi - value) / (hi - lo) * plotH };
+  };
+  const visible = p => p && p.index >= start && p.index < end && p.y >= padT && p.y <= padT + plotH;
+  const priceText = p => Number(p).toFixed(srChartDec(p));
+  for (const trade of trades || []) {
+    const entry = point(trade.open_time, trade.open_price);
+    const exit = trade.closed ? point(trade.close_time, trade.close_price) : null;
+    const ticket = trade.position_id == null ? "" : " · 仓位 #" + trade.position_id;
+    if (visible(entry)) {
+      const buy = trade.direction === "BUY";
+      const y = Math.max(padT + 6, Math.min(padT + plotH - 6, entry.y + (buy ? 12 : -12)));
+      markers.push({ x: entry.x, y, priceY: entry.y, shape: buy ? "buy" : "sell",
+        color: buy ? "#4c8dff" : "#ff9800", text: "历史" + (buy ? "买入开仓" : "卖出开仓") + ticket +
+          "\n" + srChartFmt(trade.open_time) + " · " + trade.volume + "手 @ " + priceText(trade.open_price) });
+    }
+    if (visible(exit)) {
+      const profit = trade.profit == null ? NaN : Number(trade.profit);
+      const known = Number.isFinite(profit);
+      const outcome = !known ? "盈亏未知" : profit > 0 ? "盈利" : profit < 0 ? "亏损" : "持平";
+      markers.push({ x: exit.x, y: exit.y, priceY: exit.y, shape: "exit",
+        color: !known || profit === 0 ? "#9aa4b2" : profit > 0 ? "#26a69a" : "#ef5350",
+        text: "历史平仓 · " + outcome + ticket + "\n" + srChartFmt(trade.close_time) +
+          "\n平仓均价 " + priceText(trade.close_price) + " · " + (trade.close_volume ?? trade.volume) + "手" +
+          "\n合计已实现 " + (known ? (profit > 0 ? "+" : "") + profit.toFixed(2) : "—") +
+          " " + (currency || "账户币种") + "（含手续费/库存费）" });
+    }
+    if (entry && exit && (visible(entry) || visible(exit))) links.push({ entry, exit });
+  }
+  return { markers, links };
+}
+function srNearestTradeMarker(markers, x, y) {
+  let best = null, distance = 12;
+  for (const marker of markers || []) {
+    const d = Math.hypot(marker.x - x, marker.y - y);
+    if (d < distance) { best = marker; distance = d; }
+  }
+  return best;
+}
+function setSRTradeVisibility() {
+  const show = $("sr-chart-trades").checked;
+  try { localStorage.setItem("mt5.chartTrades", JSON.stringify(show)); } catch (e) { /* 忽略 */ }
+  drawSRChart(); srChartTooltip();
+}
+function srChartPad(n) { return (n < 10 ? "0" : "") + n; }
+function srChartFmt(ts) {
+  const d = new Date((ts - (window.__srvOff || 0)) * 1000);
+  return d.getFullYear() + "-" + srChartPad(d.getMonth() + 1) + "-" + srChartPad(d.getDate()) +
+    " " + srChartPad(d.getHours()) + ":" + srChartPad(d.getMinutes());
+}
+function srChartDec(p) {
+  const a = Math.abs(Number(p) || 1);
+  return a >= 1000 ? 1 : a >= 10 ? 2 : a >= 1 ? 3 : 5;
+}
+function srChartPositionsList() {
+  const sym = $("sr-chart-symbol") ? $("sr-chart-symbol").value : "";
+  return ((typeof lastStatus !== "undefined" && lastStatus &&
+           lastStatus.runner_status && lastStatus.runner_status.positions) || [])
+    .filter(p => p.symbol === sym);
+}
+function srChartPosition() {
+  const list = srChartPositionsList();
+  if (!list.length) return null;
+  if (srChart.posTicket) {
+    const sel = list.find(p => String(p.ticket) === String(srChart.posTicket));
+    if (sel) return sel;
+  }
+  return list[0];
+}
+function srChartSyncPosSelector() {
+  const sel = $("sr-chart-pos"), lab = $("sr-chart-pos-label");
+  if (!sel) return;
+  const list = srChartPositionsList();
+  const key = list.map(p => p.ticket).join(",");
+  if (sel.dataset.key === key) return;
+  sel.dataset.key = key;
+  if (list.length <= 1) {
+    sel.style.display = "none"; lab.style.display = "none";
+    srChart.posTicket = null;
+    return;
+  }
+  sel.innerHTML = "";
+  list.forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p.ticket;
+    opt.textContent = "#" + p.ticket + " " + (p.direction === "BUY" ? "多" : "空") +
+      " " + p.volume + "手" + (p.sr_partial && !p.sr_partial.done ? "（含止盈一半）" : "");
+    sel.appendChild(opt);
+  });
+  if (srChart.posTicket && list.some(p => String(p.ticket) === String(srChart.posTicket))) {
+    sel.value = srChart.posTicket;
+  } else {
+    srChart.posTicket = list[0].ticket;
+  }
+  sel.style.display = ""; lab.style.display = "";
+}
+function clearSRChart() {
+  srChart.request = (srChart.request || 0) + 1;
+  Object.assign(srChart, { candles: [], forming: null, zones: [], meta: {}, trades: [], markers: [], pendings: [],
+    draft: null, layout: null, lineDrag: null, drag: null, entryShift: 0, pendingShift: null, loading: false, loadedKey: null, loadedTimeframe: null });
+  if ($("sr-chart-legend")) $("sr-chart-legend").replaceChildren();
+  syncOrderSymbolView();   // 图表已清空：下单面板不再有可用品种
+  updateDraftBar(); drawSRChart();
+}
+function chartCurrent() {
+  return srChart.loadedAt && Date.now() - srChart.loadedAt < 60000 && srChart.loadedKey === [equityAccountKey, $("sr-chart-symbol").value.trim(), $("sr-chart-tf").value].join("|") && !srChart.loading;
+}
+async function loadSRChart(silent) {
+  if (document.hidden) return;
+  const inp = $("sr-chart-symbol");
+  if (!inp) return;
+  const symbol = inp.value.trim();
+  if (!symbol) { clearSRChart(); $("sr-chart-meta").textContent = "请先输入品种（可从下拉列表选 MT5 全部品种）。"; return; }
+  const tf = $("sr-chart-tf").value;
+  try { localStorage.setItem("mt5.chart", JSON.stringify({ symbol, tf })); } catch (e) { /* 忽略 */ }
+  const requestKey = [equityAccountKey, symbol, tf].join("|");
+  if (srChart.loading && srChart.requestKey === requestKey) return;
+  if (srChart.loadedKey !== requestKey) clearSRChart();
+  const request = (srChart.request || 0) + 1;
+  srChart.request = request; srChart.requestKey = requestKey;
+  srChart.loading = true;
+  if (srChart.loadedForSymbol !== symbol) {
+    srChart.posTicket = null;          // 品种变了，重置仓位选择
+    srChart.loadedForSymbol = symbol;
+    syncOrderSymbolView();             // 下单面板品种跟随图表
+    srChart.entryShift = 0; srChart.pendingShift = null;   // 拖动状态一并清掉
+  }
+  try {
+    const [r, hist, pend] = await Promise.all([
+      api("/api/sr/chart?symbol=" + encodeURIComponent(symbol) +
+        "&timeframe=" + tf + "&bars=300"),
+      api("/api/mt5/history?days=7").catch(() => null),
+      api("/api/mt5/pending/list").catch(() => null),
+    ]);
+    if (request !== srChart.request || requestKey !== [equityAccountKey, inp.value.trim(), $("sr-chart-tf").value].join("|")) return;
+    const currentKey = JSON.stringify(lastStatus && lastStatus.account_key);
+    if (JSON.stringify(r.account_key) !== currentKey || (hist && JSON.stringify(hist.account_key) !== currentKey) ||
+        (pend && JSON.stringify(pend.account_key) !== currentKey)) throw new Error("账户已切换，请刷新总览和图表");
+    srChart.loadedKey = requestKey;
+    srChart.loadedTimeframe = tf;
+    srChart.loadedAt = Date.now();
+    // 历史浏览位置保留：viewEnd 非空 = 用户在看历史，按可见尾部时间锚定到新数据
+    const prevAll = srChartAll();
+    const prevEndTs = srChart.viewEnd != null && prevAll.length
+      ? Number(prevAll[Math.min(srChart.viewEnd, prevAll.length) - 1]?.[0]) : null;
+    srChart.candles = r.candles || [];
+    syncOrderSymbolView();   // K线已加载：下单面板品种正式生效
+    srChart.forming = r.forming || null;
+    srChart.zones = r.zones || [];
+    srChart.meta = r.info || {};
+    const mine = hist && (hist.closed || []).concat(hist.open || []) || [];
+    srChart.trades = mine.filter(t => t.symbol === symbol);
+    $("sr-trade-note").textContent = hist
+      ? "近 7 天本软件历史成交，按仓位归并；平仓点为平仓均价，时间取最后一笔平仓，不是逐笔成交回放。"
+      : "历史成交暂未读取成功，当前不显示成交标记；行情图仍可查看。";
+    srChart.pendings = ((pend && pend.orders) || []).filter(o => o.symbol === symbol);
+    // 最近看过的品种（快选条用）
+    try {
+      const rec = [symbol, ...srQuickRecent().filter(s => s !== symbol)].slice(0, 8);
+      localStorage.setItem("mt5.chartRecent", JSON.stringify(rec));
+    } catch (e) { /* 忽略 */ }
+    renderQuickSyms();
+    if (prevEndTs != null && Number.isFinite(prevEndTs)) {
+      const all = srChartAll();
+      let anchor = 0;
+      for (let i = all.length - 1; i >= 0; i--) {
+        if (Number(all[i][0]) <= prevEndTs) { anchor = i + 1; break; }
+      }
+      // 锚点被滚动窗口甩出（找不到更旧的数据）时回到跟随最新
+      srChart.viewEnd = anchor > 0 ? Math.min(Math.max(anchor, srChart.barsVis), all.length) : null;
+    } else {
+      srChart.viewEnd = null;   // 跟随最新
+    }
+    const meta = $("sr-chart-meta");
+    if (srChart.meta.error) {
+      meta.textContent = srChart.meta.error;
+    } else {
+      const atr = srChart.meta.atr != null
+        ? Number(srChart.meta.atr).toFixed(srChartDec(srChart.meta.atr)) : "?";
+      meta.textContent = symbol + " " + tf + " · 最新收盘 " + srChart.meta.price +
+        " · ATR " + atr +
+        (r.sr_enabled ? " · 自动交易已启用 S/R 优化" : " · 自动交易未启用 S/R 优化");
+    }
+    renderSRChartLegend();
+    drawSRChart();
+  } catch (e) {
+    if (request !== srChart.request) return;
+    clearSRChart();
+    $("sr-chart-meta").textContent = "加载失败：" + e.message;
+  } finally { if (request === srChart.request) srChart.loading = false; }
+}
+function renderSRChartLegend() {
+  const box = $("sr-chart-legend");
+  if (!box) return;
+  if (srChart.meta.error) { box.textContent = ""; return; }
+  const rows = (srChart.zones || []).map(z =>
+    "<div>· " + z.label + " <strong>" + z.center + "</strong>（" + z.low + " ~ " + z.high +
+    "，距现价 " + z.dist_atr + " ATR，被测 " + z.n_events + " 次" +
+    (z.p_hold != null ? "，守住 " + Math.round(z.p_hold * 100) + "%" : "") + "）</div>");
+  box.innerHTML = rows.length ? rows.join("") : "距离带内暂无关键位。";
+}
+function drawSRChart() {
+  if (document.hidden || !$("tab-chart").classList.contains("active")) return;
+  const cv = $("sr-chart");
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = cv.clientWidth || 800, cssH = 420;
+  const pxW = Math.round(cssW * dpr), pxH = Math.round(cssH * dpr);
+  if (cv.width !== pxW || cv.height !== pxH) { cv.width = pxW; cv.height = pxH; }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  const all = srChartAll();
+  const n = all.length;
+  if (!n) {
+    srChart.layout = null;
+    ctx.fillStyle = "#9aa4b2"; ctx.font = "13px system-ui, sans-serif";
+    ctx.fillText("暂无数据", 20, 30);
+    return;
+  }
+  const padL = 8, padR = 70, padT = 12, padB = 24;
+  const plotW = cssW - padL - padR, plotH = cssH - padT - padB;
+  const barsVis = Math.max(20, Math.min(srChart.barsVis, n));
+  const end = srChart.viewEnd == null ? n : Math.max(barsVis, Math.min(srChart.viewEnd, n));
+  const start = end - barsVis;
+  // 纵向范围只由可见 K 线决定：止损/止盈/关键位不参与（否则小周期下 K 线会被压扁）
+  const vis = all.slice(start, end);
+  let lo = Infinity, hi = -Infinity;
+  vis.forEach(c => { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); });
+  const pos = srChartPosition();
+  // 止损/止盈/止盈一半线（未设置时画一个半透明的"拖动把手"在合理默认位，拖动落下才真正提交）
+  let slV = 0, tpV = 0, partialV = null, slDim = false, tpDim = false;
+  if (pos) {
+    const isBuy = pos.direction === "BUY";
+    const off = Math.max(Math.abs(pos.open_price) * 0.005,
+      Math.abs(Number(srChart.meta.atr) || 0) * 2);
+    slV = pos.sl > 0 ? pos.sl : (isBuy ? pos.open_price - off : pos.open_price + off);
+    tpV = pos.tp > 0 ? pos.tp : (isBuy ? pos.open_price + off : pos.open_price - off);
+    slDim = !(pos.sl > 0); tpDim = !(pos.tp > 0);
+    partialV = pos.sr_partial && !pos.sr_partial.done ? pos.sr_partial.price : null;
+    if (srChart.lineDrag) {
+      if (srChart.lineDrag.which === "sl") { slV = srChart.lineDrag.price; slDim = false; }
+      if (srChart.lineDrag.which === "tp") { tpV = srChart.lineDrag.price; tpDim = false; }
+      if (srChart.lineDrag.which === "partial") { partialV = srChart.lineDrag.price; }
+    }
+    // 拖动开仓价线：止损止盈整组平移预览（开仓价本身不变，松手确认后生效）
+    const eshift = srChart.entryShift || 0;
+    if (eshift) {
+      slV += eshift; tpV += eshift;
+      slDim = false; tpDim = false;
+      srChart.previewSl = slV; srChart.previewTp = tpV;
+    }
+  }
+  const posLines = pos ? [
+    ["开仓价 #" + pos.ticket, pos.open_price, "#66b3ff", [], "pos-entry", false, 3],
+    ["止损" + (slDim ? "（未设 · 拖动设置）" : ""), slV, "#ef5350", [5, 4], "sl", slDim, 1.6],
+    ["止盈" + (tpDim ? "（未设 · 拖动设置）" : ""), tpV, "#26a69a", [5, 4], "tp", tpDim, 1.6],
+    ["止盈一半", partialV, "#ff9800", [3, 3], "partial", false, 1.6],
+  ] : [];
+  if (!isFinite(lo) || !isFinite(hi)) return;
+  if (hi - lo < 1e-12) hi = lo + Math.abs(lo) * 0.001 + 1e-9;
+  const padP = (hi - lo) * 0.08; lo -= padP; hi += padP;
+  const dec = srChartDec((lo + hi) / 2);
+  const xOf = i => padL + (i - start + 0.5) * (plotW / barsVis);
+  const yOf = p => padT + (hi - p) / (hi - lo) * plotH;
+  const cw = Math.max(1.5, (plotW / barsVis) * 0.66);
+  srChart.layout = { padL, padR, padT, plotW, plotH, start, end, barsVis, lo, hi, n };
+  ctx.font = "11px system-ui, sans-serif";
+  // 网格 + 价格轴
+  for (let g = 0; g <= 5; g++) {
+    const p = lo + (hi - lo) * g / 5, y = yOf(p);
+    ctx.strokeStyle = "rgba(128,128,128,.14)";
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+    ctx.fillStyle = "#9aa4b2"; ctx.textAlign = "left";
+    ctx.fillText(p.toFixed(dec), padL + plotW + 6, y + 4);
+  }
+  // 时间轴
+  ctx.textAlign = "center"; ctx.fillStyle = "#9aa4b2";
+  const tstep = Math.max(1, Math.floor(barsVis / 6));
+  for (let i = start + Math.floor(tstep / 2); i < end; i += tstep) {
+    ctx.fillText(srChartFmt(all[i][0]), xOf(i), cssH - 7);
+  }
+  // 关键位区带（先画，蜡烛覆盖其上；完全在视野外的区带不画）
+  for (const z of srChart.zones) {
+    if (z.high < lo || z.low > hi) continue;
+    const yH = yOf(z.high), yL = yOf(z.low);
+    const sup = z.kind === "support";
+    ctx.fillStyle = sup ? "rgba(38,166,154,.13)" : "rgba(239,83,80,.13)";
+    ctx.fillRect(padL, yH, plotW, Math.max(2, yL - yH));
+    const yc = yOf(z.center);
+    ctx.strokeStyle = sup ? "rgba(38,166,154,.55)" : "rgba(239,83,80,.55)";
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(padL, yc); ctx.lineTo(padL + plotW, yc); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = sup ? "#2bbbad" : "#ef5350"; ctx.textAlign = "left";
+    const ly = yH - 4 > padT + 10 ? yH - 4 : Math.max(padT + 10, yL + 12);
+    ctx.fillText((sup ? "支撑 " : "压力 ") + z.center, padL + 4, ly);
+  }
+  // 蜡烛
+  for (let i = start; i < end; i++) {
+    const c = all[i], o = c[1], h = c[2], l = c[3], cl = c[4];
+    const x = xOf(i), up = cl >= o;
+    const col = up ? "#26a69a" : "#ef5350";
+    ctx.strokeStyle = col; ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(x, yOf(h)); ctx.lineTo(x, yOf(l)); ctx.stroke();
+    const yo = yOf(o), yc2 = yOf(cl);
+    ctx.fillRect(x - cw / 2, Math.min(yo, yc2), cw, Math.max(1, Math.abs(yc2 - yo)));
+  }
+  // 形成中的当前 bar（白色描边标记）
+  if (srChart.forming) {
+    const x = xOf(n - 1);
+    const yh = yOf(srChart.forming[2]), yl = yOf(srChart.forming[3]);
+    ctx.strokeStyle = "rgba(255,255,255,.4)";
+    ctx.strokeRect(x - cw / 2 - 1.5, yh - 1.5, cw + 3, Math.max(3, yl - yh) + 3);
+  }
+  const history = srTradeMarkers(all, $("sr-chart-trades").checked ? srChart.trades : [],
+    srChart.layout, srChartBarSec(), lastStatus?.account?.currency);
+  srChart.markers = history.markers;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(padL, padT, plotW, plotH); ctx.clip();
+  ctx.strokeStyle = "rgba(255,255,255,.22)";
+  ctx.setLineDash([3, 3]);
+  for (const { entry, exit } of history.links) {
+    ctx.beginPath(); ctx.moveTo(entry.x, entry.y); ctx.lineTo(exit.x, exit.y); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for (const marker of srChart.markers) {
+    const { x, y, shape, color, priceY } = marker;
+    ctx.fillStyle = color; ctx.strokeStyle = color;
+    ctx.beginPath();
+    if (shape === "exit") {
+      ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+    } else {
+      const direction = shape === "buy" ? -1 : 1;
+      ctx.moveTo(x, y + direction * 5);
+      ctx.lineTo(x - 5, y - direction * 4);
+      ctx.lineTo(x + 5, y - direction * 4);
+      ctx.closePath();
+    }
+    ctx.fill();
+    if (shape !== "exit") {
+      ctx.globalAlpha = .6;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, priceY); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+  // 持仓相关横线 + 右侧标签（sl/tp 可拖动；出视野的线在上下边缘显示箭头标签）
+  ctx.textAlign = "left";
+  srChart.layout.lines = [];
+  posLines.forEach(l => {
+    const [label, val, color, dash, which, dim, lw] = l;
+    if (!(val > 0)) return;
+    const y = yOf(val);
+    const yTop = padT, yBot = padT + plotH;
+    if (y < yTop || y > yBot) {
+      // 出视野：只画边缘箭头 + 标签（不可拖；缩放/平移进入视野后可拖）
+      const ey = y < yTop ? yTop + 7 : yBot - 7;
+      ctx.globalAlpha = dim ? 0.55 : 1;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (y < yTop) {
+        ctx.moveTo(padL + plotW - 46, ey + 6); ctx.lineTo(padL + plotW - 40, ey);
+        ctx.lineTo(padL + plotW - 34, ey + 6);
+      } else {
+        ctx.moveTo(padL + plotW - 46, ey - 6); ctx.lineTo(padL + plotW - 40, ey);
+        ctx.lineTo(padL + plotW - 34, ey - 6);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.textAlign = "right";
+      ctx.fillText((y < yTop ? "↑ " : "↓ ") + label + " " + val.toFixed(dec),
+        padL + plotW - 50, ey + 4);
+      ctx.textAlign = "left";
+      ctx.globalAlpha = 1;
+      return;
+    }
+    if (which) srChart.layout.lines.push({ which, val, y });
+    ctx.globalAlpha = dim ? 0.55 : 1;
+    ctx.lineWidth = lw || 1.6;
+    ctx.strokeStyle = color; ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = color;
+    ctx.fillText(label + " " + val.toFixed(dec), padL + plotW - 92, y - 4);
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
+  });
+  // 当前挂单（含手动下的）：蓝虚线=触发价（可拖动改价，止损止盈跟着平移），灰点线=挂单自带止损/止盈
+  (srChart.pendings || []).forEach(o => {
+    const sh = (srChart.pendingShift && srChart.pendingShift.ticket === o.ticket)
+      ? srChart.pendingShift.off : 0;
+    const dp = o.price + sh;
+    const dsl = o.sl > 0 ? o.sl + sh : 0;
+    const dtp = o.tp > 0 ? o.tp + sh : 0;
+    const y = yOf(dp);
+    if (y < padT || y > padT + plotH) return;
+    srChart.layout.lines.push({ which: "pd" + o.ticket, val: dp, y });
+    ctx.lineWidth = 2; ctx.strokeStyle = "#7fb3ff"; ctx.setLineDash([8, 5]);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+    ctx.setLineDash([2, 4]); ctx.lineWidth = 1; ctx.globalAlpha = .55;
+    [["sl", "#ef5350", dsl], ["tp", "#26a69a", dtp]].forEach(([k, c, v]) => {
+      if (!(v > 0)) return;
+      const yv = yOf(v);
+      if (yv < padT || yv > padT + plotH) return;
+      ctx.strokeStyle = c;
+      ctx.beginPath(); ctx.moveTo(padL, yv); ctx.lineTo(padL + plotW, yv); ctx.stroke();
+    });
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.fillStyle = "#7fb3ff";
+    ctx.fillText("挂单 " + (o.side === "BUY" ? "买" : "卖") + o.kind + " " +
+      o.volume + "手 @" + dp.toFixed(dec) + "（可拖动改价）", padL + 4, y - 4);
+  });
+  // 挂单草稿（右键发起）：三条线都可拖，确认后才真正发单
+  const dft = srChart.draft;
+  if (dft && dft.symbol === ($("sr-chart-symbol") ? $("sr-chart-symbol").value.trim() : "")) {
+    const dLines = [
+      ["挂单·开仓 " + (dft.side === "BUY" ? "买" : "卖") + " @" + dft.price.toFixed(dec),
+        dft.price, "#4c8dff", [], "d-entry", 3],
+      ["挂单止损 " + dft.sl.toFixed(dec), dft.sl, "#ef5350", [5, 4], "d-sl", 1.6],
+      ["挂单止盈 " + dft.tp.toFixed(dec), dft.tp, "#26a69a", [5, 4], "d-tp", 1.6],
+    ];
+    dLines.forEach(([label, val, color, dash, which, lw]) => {
+      const y = yOf(val);
+      if (y < padT || y > padT + plotH) return;
+      srChart.layout.lines.push({ which, val, y });
+      ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.setLineDash(dash);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.fillText(label, padL + 4, y - 4);
+    });
+    ctx.lineWidth = 1;
+  }
+  updateDraftBar();
+  // 现价线
+  const lastP = all[n - 1][4];
+  const yl2 = yOf(lastP);
+  ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.setLineDash([2, 3]);
+  ctx.beginPath(); ctx.moveTo(padL, yl2); ctx.lineTo(padL + plotW, yl2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  ctx.fillRect(padL + plotW + 2, yl2 - 9, padR - 8, 18);
+  ctx.fillStyle = "#111"; ctx.textAlign = "left";
+  ctx.fillText(lastP.toFixed(dec), padL + plotW + 6, yl2 + 4);
+  // 十字光标
+  if (srChart.hover && !srChart.drag) {
+    const { x, y } = srChart.hover;
+    if (x >= padL && x <= padL + plotW) {
+      ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+}
+function srChartTooltip() {
+  const cv = $("sr-chart"), tip = $("sr-chart-tip");
+  if (!cv || !tip || !srChart.hover || !srChart.layout) { if (tip) tip.style.display = "none"; return; }
+  const L = srChart.layout, { x, y } = srChart.hover;
+  if (x < L.padL || x > L.padL + L.plotW) { tip.style.display = "none"; return; }
+  const idx = L.start + Math.floor((x - L.padL) / (L.plotW / L.barsVis));
+  const all = srChartAll();
+  if (idx < 0 || idx >= L.n) { tip.style.display = "none"; return; }
+  const c = all[idx];
+  const price = L.hi - (y - L.padT) / L.plotH * (L.hi - L.lo);
+  const dec = srChartDec(price);
+  let text = srChartFmt(c[0]) + (idx === L.n - 1 && srChart.forming ? "（当前bar）" : "") +
+    "\n开 " + c[1].toFixed(dec) + "  高 " + c[2].toFixed(dec) +
+    "\n低 " + c[3].toFixed(dec) + "  收 " + c[4].toFixed(dec);
+  const best = srNearestTradeMarker(srChart.markers, x, y);
+  if (best) text = best.text + "\n────────\nK线 " + text;
+  for (const z of srChart.zones) {
+    if (price >= z.low && price <= z.high) {
+      text += "\n" + z.label + " " + z.center +
+        (z.p_hold != null ? "（守住 " + Math.round(z.p_hold * 100) + "%）" : "");
+      break;
+    }
+  }
+  tip.textContent = text;
+  tip.style.display = "block";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  const px = x + 14 + tw > cv.clientWidth ? x - tw - 10 : x + 14;
+  tip.style.left = Math.max(4, Math.min(px, cv.clientWidth - tw - 4)) + "px";
+  tip.style.top = Math.max(4, y - th - 12) + "px";
+}
+function srChartHitLine(x, y) {
+  const L = srChart.layout;
+  if (!chartCurrent() || !L || !L.lines) return null;
+  for (const ln of L.lines) {
+    if (Math.abs(y - ln.y) <= 8) return ln;
+  }
+  return null;
+}
+function srChartPriceAt(y) {
+  const L = srChart.layout;
+  if (!L) return 0;
+  const p = L.hi - (y - L.padT) / L.plotH * (L.hi - L.lo);
+  return Math.max(L.lo, Math.min(L.hi, p));
+}
+// ── 图表右键下单：按光标所指价位快速市价单 ─────────────────────────
+function hideSrCtxMenu() { const m = $("sr-ctx-menu"); if (m) m.style.display = "none"; }
+function srCtxMenu(evt) {
+  if (!chartCurrent()) return;
+  const cv = $("sr-chart");
+  const rect = cv.getBoundingClientRect();
+  const price = srChartPriceAt(evt.clientY - rect.top);
+  const sym = chartOrderSymbol();   // 与图表显示一致（已加载品种）
+  const lot = parseFloat($("mn-lot").value);
+  const dec = srChartDec(price || 1);
+  const menu = $("sr-ctx-menu");
+  menu.innerHTML =
+    "<div class='hint' style='padding:2px 6px 6px;border-bottom:1px solid var(--border);margin-bottom:4px'>" +
+      esc(sym) + " @ <b>" + (price != null ? price.toFixed(dec) : "—") + "</b> · " + lot + " 手</div>" +
+    "<button class='btn small green' style='display:block;width:100%;margin:3px 0' onclick=\"hideSrCtxMenu(); manualOrder('BUY')\">▲ 市价买入</button>" +
+    "<button class='btn small danger' style='display:block;width:100%;margin:3px 0' onclick=\"hideSrCtxMenu(); manualOrder('SELL')\">▼ 市价卖出</button>" +
+    "<button class='btn small ghost' style='display:block;width:100%;margin:3px 0' onclick=\"hideSrCtxMenu(); srDraftStart('BUY', " + price + ")\">◈ 挂买单（到价市价进场）</button>" +
+    "<button class='btn small ghost' style='display:block;width:100%;margin:3px 0' onclick=\"hideSrCtxMenu(); srDraftStart('SELL', " + price + ")\">◈ 挂卖单（到价市价进场）</button>" +
+    "<button class='btn small ghost' style='display:block;width:100%;margin:3px 0' onclick=\"hideSrCtxMenu(); manualOrder('CLOSE_ALL')\">全部平仓</button>" +
+    "<button class='btn small ghost' style='display:block;width:100%;margin:3px 0 0' onclick=\"hideSrCtxMenu()\">取消</button>";
+  menu.style.display = "block";
+  const cvr = cv.getBoundingClientRect();
+  const x = Math.min(evt.clientX - cvr.left + 10, cvr.width - menu.offsetWidth - 8);
+  const y = Math.min(evt.clientY - cvr.top + 8, cvr.height - menu.offsetHeight - 8);
+  menu.style.left = Math.max(4, x) + "px";
+  menu.style.top = Math.max(4, y) + "px";
+}
+async function srChartCommitLine(which, price) {
+  if (!chartCurrent()) { alert("图表已过期，请刷新后操作"); return; }
+  const pos = srChartPosition();
+  if (!pos) return;
+  const dec = srChartDec(price);
+  const val = Number(price.toFixed(dec));
+  const dirTxt = pos.direction === "BUY" ? "多" : "空";
+  const posHead = "仓位：#" + pos.ticket + " " + pos.symbol + " " + dirTxt + " " + pos.volume +
+    "手（现价 " + (pos.current_price || "—") + "）";
+
+  // 到价分批平仓（止盈一半）：可拖橙线或直接输入价格与手数
+  if (which === "partial") {
+    const plan = pos.sr_partial && !pos.sr_partial.done ? pos.sr_partial : null;
+    const defVol = plan && plan.close_volume
+      ? plan.close_volume
+      : Math.round(pos.volume / 2 * 100) / 100;
+    askConfirm("到价分批平仓（止盈一半）",
+      posHead + "\n价格到达设定值时自动平掉指定手数，剩余继续持有。\n" +
+      (plan ? "当前计划：到 " + plan.price + " 平 " + plan.close_volume + "手\n" : "") +
+      "价格填 0 并确认 = 取消该计划。",
+      async (v, account_key) => {
+        const p = v.price, vol = v.volume;
+        if (isNaN(p) || p < 0) { $("sr-chart-meta").textContent = "价格无效"; return; }
+        try {
+          const r = await api("/api/mt5/position/partial", {
+            method: "POST",
+            body: JSON.stringify(accountPayload(account_key, { ticket: pos.ticket, price: p, volume: isNaN(vol) ? 0 : vol })),
+          });
+          $("sr-chart-meta").textContent = r.ok ? (r.message || "已设置") : "设置失败：" + (r.message || "");
+          if (r.ok) { loadSRChart(true); refreshStatus(); }
+        } catch (e) { $("sr-chart-meta").textContent = "设置失败：" + e.message; }
+      },
+      [{ key: "price", label: "触发价格", value: val > 0 ? val : (plan ? plan.price : "") },
+       { key: "volume", label: "平仓手数", value: defVol > 0 ? defVol : "" }]);
+    return;
+  }
+
+  const isSl = which === "sl";
+  const label = isSl ? "止损" : "止盈";
+  const cur = isSl ? pos.sl : pos.tp;
+  if (cur > 0 && Math.abs(cur - val) <= Math.abs(cur) * 1e-6) return; // 没动
+  askConfirm("确认修改" + label,
+    posHead + "\n" + label + "：" + (cur > 0 ? cur : "未设置") + " → 可在下方输入框修正价格" +
+    (isSl ? "" : "\n平仓手数留空 = 整单止盈；填手数 = 到价只平这么多（剩余继续持有）"),
+    async (v, account_key) => {
+      const p = Number(v.price);
+      if (!p || p <= 0) { $("sr-chart-meta").textContent = "价格无效，未修改"; return; }
+    const lot = v.lot === null ? null : Number(v.lot);
+      if (lot !== null && (!lot || lot <= 0)) { $("sr-chart-meta").textContent = "平仓手数无效"; return; }
+      try {
+        let r;
+        if (!isSl && lot != null) {
+          // Backend clears the old full TP and restores it if the plan write fails.
+          r = await api("/api/mt5/position/partial", {
+            method: "POST",
+            body: JSON.stringify(accountPayload(account_key, { ticket: pos.ticket, price: p, volume: lot, clear_tp: true })),
+          });
+        } else {
+          r = await api("/api/mt5/position/" + which, {
+            method: "POST",
+            body: JSON.stringify(accountPayload(account_key, { ticket: pos.ticket, [which]: p })),
+          });
+        }
+        $("sr-chart-meta").textContent = r.ok
+          ? (r.message || "已修改")
+          : "修改失败：" + (r.message || "未知错误");
+        if (r.ok) { loadSRChart(true); refreshStatus(); }
+      } catch (e) {
+        $("sr-chart-meta").textContent = "修改失败：" + e.message;
+      }
+    },
+    (isSl ? [{ key: "price", label: label + "价格", value: val }]
+          : [{ key: "price", label: "止盈价格", value: val },
+             { key: "lot", label: "平仓手数（留空=整单）", value: "" }]));
+}
+
+// ── 图表快选品种（有持仓的排最前，其次最近看过）─────────────────────
+function srQuickRecent() {
+  try { return JSON.parse(localStorage.getItem("mt5.chartRecent") || "[]"); }
+  catch (e) { return []; }
+}
+function renderQuickSyms() {
+  const box = $("sr-quick");
+  if (!box) return;
+  const cur = ($("sr-chart-symbol").value || "").trim();
+  const posSyms = [...new Set(((typeof lastStatus !== "undefined" && lastStatus &&
+    lastStatus.runner_status && lastStatus.runner_status.positions) || []).map(p => p.symbol))];
+  const list = [...posSyms, ...srQuickRecent()]
+    .filter((s, i, a) => s && s !== cur && a.indexOf(s) === i).slice(0, 8);
+  box.innerHTML = list.length
+    ? "快速切换：" + list.map(s =>
+        "<button class='btn small ghost' style='margin:0 4px 2px 0' onclick=\"quickSymbol('" +
+        esc(s) + "')\">" + (posSyms.indexOf(s) >= 0 ? "<span class='long'>●</span> " : "") +
+        esc(s) + "</button>").join("")
+    : "";
+}
+function quickSymbol(s) {
+  $("sr-chart-symbol").value = s;
+  loadSRChart();
+}
+
+// ── 图表挂单草稿：右键发起 → 拖动开仓/止损/止盈三条线 → 确认后发单 ───────
+function srDraftStart(side, price) {
+  hideSrCtxMenu();
+  const atr = Math.abs(Number(srChart.meta.atr) || 0);
+  const slOff = Math.max(atr * 1.5, Math.abs(price) * 0.008);
+  const tpOff = Math.max(atr * 3, Math.abs(price) * 0.016);
+  const sign = side === "BUY" ? 1 : -1;   // 买：止损在下止盈在上；卖：反之
+  srChart.draft = {
+    side,
+    symbol: chartOrderSymbol(),
+    price: Number(price.toFixed(srChartDec(price))),
+    sl: Number((price - sign * slOff).toFixed(srChartDec(price))),
+    tp: Number((price + sign * tpOff).toFixed(srChartDec(price))),
+    lot: parseFloat($("pd-lot").value),
+  };
+  const dli = $("sr-draft-lot");
+  if (dli) dli.value = srChart.draft.lot;
+  drawSRChart();
+}
+function srDraftCancel() { srChart.draft = null; drawSRChart(); }
+function srDraftConfirm() {
+  if (!chartCurrent()) { alert("图表已过期，请刷新后重新建立挂单草稿"); return; }
+  const d = srChart.draft ? Object.assign({}, srChart.draft) : null;
+  if (!d) return;
+  askConfirm("确认挂单（到价市价进场）",
+    d.symbol + " " + (d.side === "BUY" ? "买" : "卖") + " " + d.lot + " 手\n" +
+    "触发价 " + d.price + "：高于现价挂买/低于现价挂卖 = 条件单，反之为限价单\n" +
+    "止损/止盈填 0 表示不设",
+    async (v, account_key) => {
+      const price = Number(v.price), lot = Number(v.lot);
+      if (!price || price <= 0) { showMsg("mn-msg", "触发价无效", false); return; }
+      if (!lot || lot <= 0) { showMsg("mn-msg", "手数无效", false); return; }
+      try {
+        const r = await api("/api/mt5/pending/order", { method: "POST",
+          body: JSON.stringify(accountPayload(account_key, { symbol: d.symbol, side: d.side,
+            price, lot, sl: Number(v.sl) || 0, tp: Number(v.tp) || 0 })) });
+        showMsg("mn-msg", r.message, r.ok);
+        if (r.ok) { srDraftCancel(); loadSRChart(true); loadPendingList(); }
+      } catch (e) { showMsg("mn-msg", "挂单失败：" + e.message, false); }
+    },
+    [{ key: "price", label: "触发价格", value: d.price },
+     { key: "lot", label: "手数", value: d.lot },
+     { key: "sl", label: "止损价（0=不设）", value: d.sl },
+     { key: "tp", label: "止盈价（0=不设）", value: d.tp }]);
+}
+function updateDraftBar() {
+  const bar = $("sr-draft-bar");
+  if (!bar) return;
+  const d = srChart.draft;
+  if (!d) { bar.style.display = "none"; return; }
+  $("sr-draft-info").textContent = "挂" + (d.side === "BUY" ? "买" : "卖") + "单 " +
+    d.lot + "手 @ " + d.price + " · 止损 " + d.sl + " · 止盈 " + d.tp +
+    "（拖动线条调整）";
+  const li = $("sr-draft-lot");
+  if (li && document.activeElement !== li) li.value = d.lot;
+  bar.style.display = "block";
+}
+$("sr-draft-lot").addEventListener("input", () => {
+  if (srChart.draft) {
+    const v = parseFloat($("sr-draft-lot").value);
+    if (v > 0) srChart.draft.lot = v;
+  }
+});
+
+// ── 挂单列表 / 撤销 / 表单挂单 / 持仓止盈止损 ────────────────────────
+async function loadPendingList() {
+  if (document.hidden) return;
+  const box = $("pend-list");
+  if (!box) return;
+  const request = ++pendingRequestId, expectedKey = equityAccountKey;
+  try {
+    const r = await api("/api/mt5/pending/list");
+    if (request !== pendingRequestId || expectedKey !== equityAccountKey || JSON.stringify(r.account_key) !== JSON.stringify(lastStatus && lastStatus.account_key)) return;
+    const list = r.orders || [];
+    box.innerHTML = list.length
+      ? "<table style='width:100%'>" + list.map(o =>
+          "<tr><td>" + esc(o.symbol) + "</td><td>" +
+          (o.side === "BUY" ? "<span class='long'>买</span>" : "<span class='short'>卖</span>") +
+          o.kind + "</td><td>" + o.volume + "手</td><td>@" + o.price + "</td>" +
+          "<td><button class='btn small danger' onclick='cancelPending(" + o.ticket + ")'>撤销</button></td></tr>"
+        ).join("") + "</table>"
+      : "<div class='hint'>当前没有挂单。</div>";
+  } catch (e) {
+    if (request !== pendingRequestId || expectedKey !== equityAccountKey) return;
+    box.innerHTML = "<div class='hint'>挂单列表加载失败：" + esc(e.message) + "</div>";
+  }
+}
+function cancelPending(ticket) {
+  askConfirm("撤销挂单", "确定撤销挂单 ticket=" + ticket + "？", async (_v, account_key) => {
+    try {
+      const r = await api("/api/mt5/pending/cancel", { method: "POST",
+        body: JSON.stringify(accountPayload(account_key, { ticket })) });
+      showMsg("mn-msg", r.message, r.ok);
+      loadPendingList(); loadSRChart(true);
+    } catch (e) { showMsg("mn-msg", "撤销失败：" + e.message, false); }
+  });
+}
+function pendingOrderForm() {
+  const symbol = chartOrderSymbol();
+  const side = $("mn-pd-side").value;
+  const price = parseFloat($("mn-pd-price").value);
+  const lot = parseFloat($("pd-lot").value);
+  if (!symbol) { showMsg("mn-msg", "请先在左侧图表输入品种", false); return; }
+  if (!price || price <= 0) { showMsg("mn-msg", "请填写触发价", false); return; }
+  askConfirm("确认挂单（到价市价进场）",
+    symbol + " " + (side === "BUY" ? "买" : "卖") + " " + lot + " 手 @ " + price + "\n" +
+    "高于现价挂买/低于现价挂卖 = 条件单，反之为限价单\n止损/止盈填 0 表示不设",
+    async (v, account_key) => {
+      try {
+        const r = await api("/api/mt5/pending/order", { method: "POST",
+          body: JSON.stringify(accountPayload(account_key, { symbol, side, price: Number(v.price),
+            lot: Number(v.lot), sl: Number(v.sl) || 0, tp: Number(v.tp) || 0 })) });
+        showMsg("mn-msg", r.message, r.ok);
+        if (r.ok) { loadSRChart(true); loadPendingList(); }
+      } catch (e) { showMsg("mn-msg", "挂单失败：" + e.message, false); }
+    },
+    [{ key: "price", label: "触发价格", value: price },
+     { key: "lot", label: "手数", value: lot },
+     { key: "sl", label: "止损价（0=不设）", value: "" },
+     { key: "tp", label: "止盈价（0=不设）", value: "" }]);
+}
+async function applySlTp() {
+  const sel = $("sltp-pos");
+  const ticket = parseInt(sel.value, 10);
+  if (!ticket) { showMsg("sltp-msg", "没有可操作的持仓", false); return; }
+  const slRaw = $("sltp-sl").value.trim(), tpRaw = $("sltp-tp").value.trim();
+  const lotRaw = $("sltp-lot").value.trim();
+  if (slRaw === "" && tpRaw === "") {
+    showMsg("sltp-msg", "止损止盈至少填一个", false); return;
+  }
+  const sl = slRaw === "" ? null : parseFloat(slRaw);
+  const tp = tpRaw === "" ? null : parseFloat(tpRaw);
+  const tpLot = lotRaw === "" ? null : parseFloat(lotRaw);
+  if (sl !== null && (!sl || sl <= 0)) { showMsg("sltp-msg", "止损价无效（止损只能改价，不能清除）", false); return; }
+  if (tp !== null && (isNaN(tp) || tp < 0)) { showMsg("sltp-msg", "止盈价无效", false); return; }
+  if (tpLot !== null && (!tpLot || tpLot <= 0)) { showMsg("sltp-msg", "止盈平仓手数无效（留空表示整单全平）", false); return; }
+  if (tpLot !== null && tp === null) { showMsg("sltp-msg", "填了平仓手数就要同时填止盈价", false); return; }
+  const p = ((typeof lastStatus !== "undefined" && lastStatus &&
+              lastStatus.runner_status && lastStatus.runner_status.positions) || [])
+    .find(x => String(x.ticket) === String(ticket));
+  const head = p ? ("#" + p.ticket + " " + p.symbol + " " + (p.direction === "BUY" ? "多" : "空") +
+    " " + p.volume + "手（现价 " + (p.current_price || "—") + "）") : ("ticket=" + ticket);
+  askConfirm("确认修改止盈止损", head +
+    "\n止损 → " + (sl != null ? sl : "不改") +
+    (tp == null ? "\n止盈 → 不改" : tpLot != null
+      ? "\n止盈 → 到价 " + tp + " 只平 " + tpLot + " 手（剩余继续持有，并清除整单止盈）"
+      : (tp === 0 ? "\n止盈 → 清除" : "\n止盈 → " + tp + "（整单）")),
+    async (_v, account_key) => {
+      try {
+        let ok = true; const parts = [];
+        if (sl != null) {
+          const r = await api("/api/mt5/position/sl", { method: "POST", body: JSON.stringify(accountPayload(account_key, { ticket, sl })) });
+          ok = ok && r.ok; parts.push(r.message);
+        }
+        if (tp != null) {
+          if (tpLot != null) {
+            const r = await api("/api/mt5/position/partial", { method: "POST",
+              body: JSON.stringify(accountPayload(account_key, { ticket, price: tp, volume: tpLot, clear_tp: true })) });
+            ok = ok && r.ok; parts.push(r.message || "已设置到价平仓计划");
+          } else {
+            const r = await api("/api/mt5/position/tp", { method: "POST", body: JSON.stringify(accountPayload(account_key, { ticket, tp })) });
+            ok = ok && r.ok; parts.push(r.message);
+          }
+        }
+        showMsg("sltp-msg", parts.join("；"), ok);
+        refreshStatus(); loadSRChart(true);
+      } catch (e) { showMsg("sltp-msg", "修改失败：" + e.message, false); }
+    });
+}
+
+// ── 松手确认：持仓开仓价拖动=止损止盈整组平移；挂单线拖动=改触发价 ─────
+function commitEntryDrag() {
+  if (!chartCurrent()) { alert("图表已过期，请刷新后操作"); return; }
+  const pos = srChartPosition();
+  const shift = srChart.entryShift;
+  srChart.entryShift = 0;
+  if (!pos || !shift || Math.abs(shift) < 1e-9) { drawSRChart(); return; }
+  const dec = srChartDec(srChart.previewSl || pos.open_price);
+  const newSl = Number((srChart.previewSl || 0).toFixed(dec));
+  const newTp = Number((srChart.previewTp || 0).toFixed(dec));
+  const head = "#" + pos.ticket + " " + pos.symbol + " " +
+    (pos.direction === "BUY" ? "多" : "空") + " " + pos.volume +
+    "手（开仓价 " + pos.open_price + " 不变，整组平移）";
+  askConfirm("确认修改止损止盈",
+    head + "\n止损 " + (pos.sl > 0 ? pos.sl : "未设") + " → " + newSl +
+    "\n止盈 " + (pos.tp > 0 ? pos.tp : "未设") + " → " + newTp,
+    async (_v, account_key) => {
+      try {
+        let ok = true; const parts = [];
+        const r1 = await api("/api/mt5/position/sl", { method: "POST",
+          body: JSON.stringify(accountPayload(account_key, { ticket: pos.ticket, sl: newSl })) });
+        ok = ok && r1.ok; parts.push(r1.message);
+        if (!pos.dry_run) {
+          const r2 = await api("/api/mt5/position/tp", { method: "POST",
+            body: JSON.stringify(accountPayload(account_key, { ticket: pos.ticket, tp: newTp })) });
+          ok = ok && r2.ok; parts.push(r2.message);
+        }
+        showMsg("ov-msg", parts.join("；"), ok);
+        refreshStatus(); loadSRChart(true);
+      } catch (e) { showMsg("ov-msg", "修改失败：" + e.message, false); }
+    });
+}
+function commitPendingDrag() {
+  if (!chartCurrent()) { alert("图表已过期，请刷新后操作"); return; }
+  const sh = srChart.pendingShift;
+  srChart.pendingShift = null;
+  if (!sh || Math.abs(sh.off) < 1e-9) { drawSRChart(); return; }
+  const o = (srChart.pendings || []).find(x => x.ticket === sh.ticket);
+  if (!o) { drawSRChart(); return; }
+  const dec = srChartDec(o.price);
+  const np = Number((o.price + sh.off).toFixed(dec));
+  const nsl = o.sl > 0 ? Number((o.sl + sh.off).toFixed(dec)) : 0;
+  const ntp = o.tp > 0 ? Number((o.tp + sh.off).toFixed(dec)) : 0;
+  askConfirm("确认修改挂单",
+    o.symbol + " " + o.type_name + " " + o.volume + "手\n触发价 " + o.price + " → " + np +
+    (o.sl > 0 ? "\n止损 " + o.sl + " → " + nsl : "") +
+    (o.tp > 0 ? "\n止盈 " + o.tp + " → " + ntp : "") +
+    "\n（手数无法修改；想改手数请撤销后重挂）",
+    async (v, account_key) => {
+      try {
+        const r = await api("/api/mt5/pending/modify", { method: "POST",
+          body: JSON.stringify(accountPayload(account_key, { ticket: o.ticket, price: Number(v.price),
+            sl: Number(v.sl) || 0, tp: Number(v.tp) || 0 })) });
+        showMsg("mn-msg", r.message, r.ok);
+        if (r.ok) { loadSRChart(true); loadPendingList(); }
+      } catch (e) { showMsg("mn-msg", "修改失败：" + e.message, false); }
+    },
+    [{ key: "price", label: "触发价格", value: np },
+     { key: "sl", label: "止损价（0=不变）", value: nsl },
+     { key: "tp", label: "止盈价（0=不变）", value: ntp }]);
+}
+
+function bindSRChartEvents() {
+  const cv = $("sr-chart");
+  if (!cv || cv.dataset.bound) return;
+  cv.dataset.bound = "1";
+  try { $("sr-chart-trades").checked = localStorage.getItem("mt5.chartTrades") !== "false"; } catch (e) { /* 忽略 */ }
+  $("sr-chart-trades").addEventListener("change", setSRTradeVisibility);
+  cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    const f = e.deltaY > 0 ? 1.15 : 1 / 1.15;
+    srChart.barsVis = Math.max(20, Math.min(600, Math.round(srChart.barsVis * f)));
+    drawSRChart();
+  }, { passive: false });
+  cv.addEventListener("mousedown", e => {
+    const hit = srChartHitLine(e.offsetX, e.offsetY);
+    if (hit) {
+      srChart.lineDrag = { which: hit.which, price: hit.val, base: hit.val };
+      cv.style.cursor = "ns-resize";
+      return;
+    }
+    srChart.drag = { x: e.clientX, end: srChart.viewEnd == null ? srChartAll().length : srChart.viewEnd };
+  });
+  window.addEventListener("mousemove", e => {
+    if (srChart.lineDrag) {
+      const rect = cv.getBoundingClientRect();
+      const raw = srChartPriceAt(e.clientY - rect.top);
+      const p = Number(raw.toFixed(srChartDec(raw)));
+      const which = srChart.lineDrag.which;
+      const d = srChart.draft;
+      if (which === "d-entry" && d) {
+        const off = d.price - p;   // 整组平移：拖开仓价，止损止盈保持距离跟着走
+        d.price = p; d.sl = Number((d.sl - off).toFixed(srChartDec(d.sl)));
+        d.tp = Number((d.tp - off).toFixed(srChartDec(d.tp)));
+      } else if (which === "d-sl" && d) {
+        d.sl = p;
+      } else if (which === "d-tp" && d) {
+        d.tp = p;
+      } else if (which === "pos-entry") {
+        srChart.entryShift = p - srChart.lineDrag.base;   // 持仓：预览止损止盈整组平移
+      } else if (which.indexOf("pd") === 0) {
+        srChart.pendingShift = { ticket: Number(which.slice(2)), off: p - srChart.lineDrag.base };
+      } else {
+        srChart.lineDrag.price = p;
+      }
+      drawSRChart();
+      return;
+    }
+    if (!srChart.drag) return;
+    const rect = cv.getBoundingClientRect();
+    const per = (rect.width - 78) / srChart.barsVis;
+    const dx = e.clientX - srChart.drag.x;
+    const n = srChartAll().length;
+    srChart.viewEnd = Math.max(srChart.barsVis, Math.min(srChart.drag.end - Math.round(dx / per), n));
+    drawSRChart();
+  });
+  window.addEventListener("mouseup", e => {
+    if (srChart.lineDrag) {
+      const ld = srChart.lineDrag;
+      srChart.lineDrag = null;
+      cv.style.cursor = "crosshair";
+      const w = String(ld.which || "");
+      if (w.indexOf("d-") === 0) {
+        drawSRChart();   // 挂单草稿线：拖动即时生效，确认时才发单
+        return;
+      }
+      if (w === "pos-entry") { commitEntryDrag(); return; }
+      if (w.indexOf("pd") === 0) { commitPendingDrag(); return; }
+      srChartCommitLine(w, ld.price);
+      drawSRChart();
+      return;
+    }
+    srChart.drag = null;
+  });
+  cv.addEventListener("mousemove", e => {
+    srChart.hover = { x: e.offsetX, y: e.offsetY };
+    if (!srChart.lineDrag && !srChart.drag) {
+      const hit = srChartHitLine(e.offsetX, e.offsetY);
+      cv.style.cursor = hit ? "ns-resize" : "crosshair";
+    }
+    drawSRChart();
+    srChartTooltip();
+  });
+  cv.addEventListener("mouseleave", () => {
+    srChart.hover = null;
+    $("sr-chart-tip").style.display = "none";
+    drawSRChart();
+  });
+  cv.addEventListener("dblclick", () => {
+    srChart.barsVis = 120; srChart.viewEnd = null;
+    drawSRChart();
+  });
+  cv.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    srCtxMenu(e);
+  });
+  document.addEventListener("click", e => {
+    const m = $("sr-ctx-menu");
+    if (m && m.style.display === "block" && !m.contains(e.target)) hideSrCtxMenu();
+  });
+  window.addEventListener("resize", () => drawSRChart());
+}
+bindSRChartEvents();
+syncTrainingButtons();   // 初始解锁启动按钮；若有任务在跑，首次 pollTraining 会纠正
+setInterval(() => {
+  const sec = $("tab-chart");
+  if (document.visibilityState === "visible" && sec && sec.classList.contains("active") &&
+      $("sr-chart-auto") && $("sr-chart-auto").checked) loadSRChart(true);
+}, 15000);
+
+// ── 手动交易 ──────────────────────────────────────────────
+function chartOrderSymbol() {
+  // 下单品种 = 图表当前实际显示（已加载出K线）的品种；图表为空则返回空并阻止下单，
+  // 避免输入框改了但还没刷新时，下单品种和图表显示不一致。
+  if (typeof srChart !== "undefined" && srChart && srChart.loadedForSymbol && srChart.candles.length) {
+    return srChart.loadedForSymbol;
+  }
+  return "";
+}
+function syncOrderSymbolView() {
+  const el = $("mn-symbol-view");
+  if (el) el.textContent = chartOrderSymbol() || "（请先在图表加载品种）";
+}
+async function manualOrder(direction) {
+  const symbol = chartOrderSymbol();
+  const lot = parseFloat($("mn-lot").value);
+  if (!symbol) { showMsg("mn-msg", "请先在左侧图表输入品种", false); return; }
+  const text = direction === "CLOSE_ALL"
+    ? "全部平掉 " + symbol + " 的持仓？"
+    : "市价 " + (direction === "BUY" ? "买入" : "卖出") + " " + symbol + " " + lot + " 手？";
+  askConfirm("手动下单确认", text, async (_v, account_key) => {
+    try {
+      const r = await api("/api/mt5/order", { method: "POST", body: JSON.stringify(accountPayload(account_key, { symbol, direction, lot })) });
+      showMsg("mn-msg", r.message, r.ok);
+    } catch (e) { showMsg("mn-msg", e.message, false); }
+  });
+}
+
+// ── 持仓管理（平仓 / 止损 / 止盈）─────────────────────────
+function closePosition(ticket, symbol) {
+  askConfirm("平仓确认", "确定平掉 " + symbol + " 的持仓 ticket=" + ticket + "？\n\n（若绑定策略信号仍在，下一根收盘 K 线可能重新开仓）", async (_v, account_key) => {
+    try {
+      const r = await api("/api/mt5/position/close", { method: "POST", body: JSON.stringify(accountPayload(account_key, { ticket })) });
+      showMsg("ov-msg", r.message, r.ok);
+    } catch (e) { showMsg("ov-msg", "平仓失败：" + e.message, false); }
+    refreshStatus();
+  });
+}
+function editStop(ticket, symbol, curSl, curPrice, direction) {
+  const suggestion = curSl || (direction === "BUY" ? curPrice * 0.98 : curPrice * 1.02);
+  askConfirm("修改止损", symbol + " ticket=" + ticket + "\n当前止损 " + (curSl || "无") + "，现价 " + curPrice,
+    async (v, account_key) => {
+      const sl = Number(v.price);
+      if (!Number.isFinite(sl) || sl <= 0) { showMsg("ov-msg", "止损价格无效", false); return; }
+      try {
+        const r = await api("/api/mt5/position/sl", { method: "POST", body: JSON.stringify(accountPayload(account_key, { ticket, sl })) });
+        showMsg("ov-msg", r.message, r.ok); refreshStatus();
+      } catch (e) { showMsg("ov-msg", "修改失败：" + e.message, false); }
+    }, [{ key: "price", label: "止损价格", value: Number(suggestion).toFixed(2) }]);
+}
+function editTarget(ticket, symbol, curTp, curPrice, direction) {
+  const suggestion = curTp || (direction === "BUY" ? curPrice * 1.02 : curPrice * 0.98);
+  askConfirm("修改止盈", symbol + " ticket=" + ticket + "\n当前止盈 " + (curTp || "无") + "，现价 " + curPrice,
+    async (v, account_key) => {
+      if (v.price === null) { showMsg("ov-msg", "请填写止盈价格；清除请明确填 0", false); return; }
+      const tp = Number(v.price);
+      if (!Number.isFinite(tp) || tp < 0) { showMsg("ov-msg", "止盈价格无效", false); return; }
+      try {
+        const r = await api("/api/mt5/position/tp", { method: "POST", body: JSON.stringify(accountPayload(account_key, { ticket, tp, clear_tp: tp === 0 })) });
+        showMsg("ov-msg", r.message, r.ok); refreshStatus();
+      } catch (e) { showMsg("ov-msg", "修改失败：" + e.message, false); }
+    }, [{ key: "price", label: "止盈价格（0=清除）", value: Number(suggestion).toFixed(2) }]);
+}
+
+
+// ── 历史成交 ──────────────────────────────────────────────
+async function loadHistory() {
+  if (document.hidden) return;
+  const days = parseInt($("hs-days").value, 10) || 7;
+  const scope = $("hs-scope").value;
+  const request = ++historyRequestId, expectedKey = equityAccountKey;
+  try {
+    const r = await api("/api/mt5/history?days=" + days + "&scope=" + scope);
+    if (request !== historyRequestId || expectedKey !== equityAccountKey || JSON.stringify(r.account_key) !== JSON.stringify(lastStatus && lastStatus.account_key)) return;
+    if (r.server_offset_sec != null) window.__srvOff = r.server_offset_sec;
+    const money = v => v > 0 ? "<span class='long'>+" + v.toFixed(2) + "</span>" : (v < 0 ? "<span class='short'>" + v.toFixed(2) + "</span>" : "0.00");
+    const closed = (r.closed || []).slice().sort((a, b) => (a.close_time || 0) - (b.close_time || 0));
+    const closedRows = closed.map(t =>
+      "<tr><td>" + esc(t.symbol) + "</td><td>" + (t.direction === "BUY" ? "<span class='long'>多</span>" : "<span class='short'>空</span>") +
+      "</td><td>" + t.volume + "</td><td>" + t.open_price + "</td><td class='hint'>" + tsToStr(t.open_time) +
+      "</td><td>" + (t.close_price != null ? t.close_price : "—") + "</td><td class='hint'>" + tsToStr(t.close_time) +
+      "</td><td>" + money(t.profit) + "</td><td class='hint'>" + esc(t.comment || "") + "</td></tr>").join("");
+    $("hs-closed").innerHTML = closedRows
+      ? "<table><thead><tr><th>品种</th><th>方向</th><th>手数</th><th>开仓价</th><th>开仓时间</th><th>平仓价</th><th>平仓时间</th><th>净盈亏</th><th>备注</th></tr></thead><tbody>" + closedRows + "</tbody></table>"
+      : "<div class='hint'>范围内没有已平仓的交易。</div>";
+    const openRows = (r.open || []).map(t => {
+      const volTxt = t.partial
+        ? "<b>" + t.remaining_volume + "</b>手" +
+          "<div class='hint'>已部分平仓 " + t.close_volume + "手</div>"
+        : t.volume + "手";
+      const relTxt = t.partial
+        ? "<span class='" + (t.profit > 0 ? "long" : (t.profit < 0 ? "short" : "hint")) + "'>" +
+          (t.profit > 0 ? "+" : "") + t.profit.toFixed(2) + "</span>"
+        : "—";
+      return "<tr><td>" + esc(t.symbol) + "</td><td>" + (t.direction === "BUY" ? "<span class='long'>多</span>" : "<span class='short'>空</span>") +
+        "</td><td>" + volTxt + "</td><td>" + t.open_price + "</td><td class='hint'>" + tsToStr(t.open_time) +
+        "</td><td>" + relTxt + "</td><td class='hint'>" + esc(t.comment || "") + "</td></tr>";
+    }).join("");
+    $("hs-open").innerHTML = openRows
+      ? "<table><thead><tr><th>品种</th><th>方向</th><th>剩余手数</th><th>开仓价</th><th>开仓时间</th><th>已实现盈亏</th><th>备注</th></tr></thead><tbody>" + openRows + "</tbody></table>" +
+        "<div class='hint'>部分平仓的仓位列在这里：显示剩余手数和已落袋的盈亏，全部平仓后才计入「已平仓交易」。</div>"
+      : "<div class='hint'>没有持仓中的建仓记录。</div>";
+    // ── 复盘统计（卡片式）────────────────────────────────────────────
+    if (!closed.length) {
+      $("hs-stats").innerHTML = "<div class='hint'>范围内没有已平仓交易，暂无统计。</div>";
+      return;
+    }
+    const wins = closed.filter(t => t.profit > 0), losses = closed.filter(t => t.profit < 0);
+    const total = closed.reduce((a, t) => a + t.profit, 0);
+    const grossWin = wins.reduce((a, t) => a + t.profit, 0);
+    const grossLoss = Math.abs(losses.reduce((a, t) => a + t.profit, 0));
+    const maxWin = Math.max.apply(null, closed.map(t => t.profit));
+    const maxLoss = Math.min.apply(null, closed.map(t => t.profit));
+    const pf = grossLoss > 0 ? (grossWin / grossLoss).toFixed(2) : "∞";
+    const stat = (k, v) => "<div class='stat'><div class='v'>" + v + "</div><div class='k'>" + k + "</div></div>";
+    $("hs-stats").innerHTML =
+      stat("已平仓笔数（盈利/亏损）", closed.length + "（" + wins.length + " / " + losses.length + "）") +
+      stat("总净盈亏", money(total)) +
+      stat("胜率", (closed.length ? (wins.length / closed.length * 100).toFixed(1) : "0") + "%") +
+      stat("盈利因子（>1 赚钱）", pf) +
+      stat("最大单笔盈 / 亏", money(maxWin) + " / " + money(maxLoss));
+  } catch (e) {
+    if (request !== historyRequestId || expectedKey !== equityAccountKey) return;
+    $("hs-closed").innerHTML = "<span class='hint' style='color:var(--red)'>加载失败：" + esc(e.message) + "</span>";
+    $("hs-open").innerHTML = "";
+  }
+}
+
+// ── 日志 ──────────────────────────────────────────────────
+let lgCurrent = "runner";
+async function loadLogView() {
+  if (document.hidden) return;
+  lgCurrent = $("lg-source").value;
+  try {
+    if (lgCurrent === "training") {
+      const r = await api("/api/logs/training?lines=300");
+      renderLog((r.log || "") + (r.file ? "\n\n—— 日志文件: " + r.file : ""));
+      return;
+    }
+    const r = await api("/api/logs/" + (lgCurrent === "runner" ? "runner" : "dashboard") + "?lines=300");
+    renderLog(r.log || "");
+  } catch (e) {
+    $("lg-view").textContent = "加载失败：" + e.message;
+  }
+}
+function renderLog(text) {
+  const box = $("lg-view");
+  if (!text) { box.textContent = "暂无日志"; return; }
+  const lines = text.split("\n").slice(-400);
+  box.innerHTML = lines.map(l => {
+    const m = l.match(/\| (INFO|SUCCESS|WARNING|ERROR|CRITICAL|DEBUG|TRACE)\s*\|/);
+    const lv = m ? m[1] : "INFO";
+    return "<div class='lv lv-" + lv + "'>" + esc(l) + "</div>";
+  }).join("");
+  box.scrollTop = box.scrollHeight;
+}
+async function clearLog() {
+  if (!window.confirm("确定清空当前日志？清空后无法恢复（新日志会从头继续写）。")) return;
+  try {
+    const r = await api("/api/logs/clear", { method: "POST", body: JSON.stringify({ name: lgCurrent }) });
+    showMsg("lg-msg", r.message || "已清空", true);
+    loadLogView();
+  } catch (e) { showMsg("lg-msg", e.message, false); }
+}
+function exportLog() {
+  window.open("/api/logs/export?name=" + encodeURIComponent(lgCurrent), "_blank");
+}
+
+// ── 外观设置（背景图片 / 玻璃质感 / 工具条位置）─────────────────
+const UI_KEY = "mt5.ui";
+function uiPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(UI_KEY) || "{}");
+    return p && typeof p === "object" && !Array.isArray(p) ? p : {};
+  } catch (e) { return {}; }
+}
+function saveUiPrefs(p) {
+  try { localStorage.setItem(UI_KEY, JSON.stringify(p)); return true; }
+  catch (e) { return false; }   // 一般是图片太大超出浏览器本地存储上限
+}
+function applyNavPos(v) { document.documentElement.classList.toggle("ui-nav-left", v === "left"); }
+function saveAppearance(p) {
+  if (!saveUiPrefs(p)) showMsg("ap-style-msg", "当前预览已生效，但浏览器未能保存设置（可能存储已满或不可用）。", false);
+}
+function applyBlur(v) {
+  document.documentElement.style.setProperty("--ui-blur", (v == null ? 14 : v) + "px");
+}
+function applyNavMin(on) { document.documentElement.classList.toggle("ui-nav-min", !!on); }
+function toggleNavMin() {
+  const p = uiPrefs();
+  p.navMin = !p.navMin;
+  saveUiPrefs(p);
+  applyNavMin(p.navMin);
+}
+function layoutLeftNav() {
+  // 左侧栏的 top 需要 header 的实际高度（徽标换行时会变）
+  const hdr = document.querySelector("header");
+  if (hdr) document.documentElement.style.setProperty("--hdr-h", hdr.offsetHeight + "px");
+}
+function applyBg(dataUrl, dim) {
+  let st = document.getElementById("ui-bg-style");
+  const dimEl = $("bg-dim-layer");
+  if (!dataUrl) {
+    if (st) st.remove();
+    if (dimEl) dimEl.style.opacity = 0;
+    return;
+  }
+  if (!st) { st = document.createElement("style"); st.id = "ui-bg-style"; document.head.appendChild(st); }
+  st.textContent = 'body{background:#0b0e13 url("' + dataUrl + '") center/cover no-repeat fixed}';
+  if (dimEl) dimEl.style.opacity = (dim == null ? 45 : dim) / 100;
+}
+function fillAppearance() {
+  const p = uiPrefs();
+  $("ui-navpos").value = p.nav === "left" ? "left" : "top";
+  $("ui-material").value = uiMaterial(p);
+  $("ui-blur").disabled = uiMaterial(p) !== "glass";
+  syncAccentControls(p.accent);
+  $("ui-blur").value = p.blur != null ? p.blur : 14;
+  $("ui-blur-val").textContent = $("ui-blur").value + "px";
+  $("bg-dim").value = p.dim != null ? p.dim : (p.bg ? 45 : 0);
+  $("bg-dim-val").textContent = $("bg-dim").value + "%";
+}
+function setBgDataUrl(url) {
+  const p = uiPrefs();
+  if (url) { p.bg = url; p.dim = parseInt($("bg-dim").value, 10) || 0; }
+  else { delete p.bg; p.dim = 0; }
+  if (!saveUiPrefs(p)) { showMsg("ap-bg-msg", "图片太大，本浏览器存不下，请换一张小些的图片", false); return; }
+  applyBg(url || null, p.dim);
+  if (url) showMsg("ap-bg-msg", "背景已更换（只保存在本浏览器）", true);
+}
+function clearBg() {
+  setBgDataUrl(null);
+  $("bg-dim").value = 0; $("bg-dim-val").textContent = "0%";
+}
+$("bg-file").addEventListener("change", e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      // 压到屏幕宽度以内再存 JPEG，避免 localStorage 溢出
+      const scale = Math.min(1, Math.max(1280, window.screen.width) / img.width);
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.width * scale);
+      cv.height = Math.round(img.height * scale);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      let url;
+      try { url = cv.toDataURL("image/jpeg", 0.82); }
+      catch (err) { showMsg("ap-bg-msg", "图片处理失败：" + err.message, false); return; }
+      setBgDataUrl(url);
+    };
+    img.onerror = () => showMsg("ap-bg-msg", "图片读取失败", false);
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(f);
+});
+$("bg-dim").addEventListener("input", () => {
+  $("bg-dim-val").textContent = $("bg-dim").value + "%";
+  const p = uiPrefs();
+  p.dim = parseInt($("bg-dim").value, 10);
+  saveUiPrefs(p);
+  if (p.bg) applyBg(p.bg, p.dim);
+});
+$("ui-navpos").addEventListener("change", () => {
+  const p = uiPrefs();
+  p.nav = $("ui-navpos").value;
+  saveUiPrefs(p);
+  applyNavPos(p.nav);
+});
+function syncAccentControls(v) {
+  const color = uiAccent(v);
+  $("ui-accent").value = color;
+  $("ui-accent-val").textContent = color;
+  const preset = $("ui-accent-preset");
+  preset.value = Array.from(preset.options).some(o => o.value === color) ? color : "custom";
+}
+function changeAccent(v) {
+  const p = uiPrefs();
+  p.accent = uiAccent(v);
+  applyAccent(p.accent);
+  syncAccentControls(p.accent);
+  saveAppearance(p);
+}
+$("ui-accent-preset").addEventListener("change", () => {
+  if ($("ui-accent-preset").value === "custom") { $("ui-accent").focus(); return; }
+  changeAccent($("ui-accent-preset").value);
+});
+$("ui-accent").addEventListener("input", () => changeAccent($("ui-accent").value));
+$("ui-material").addEventListener("change", () => {
+  const p = uiPrefs();
+  p.material = $("ui-material").value;
+  p.glass = p.material === "glass"; // 保留旧版兼容字段，其他偏好不变
+  saveAppearance(p);
+  applyMaterial(p.material);
+  $("ui-blur").disabled = !p.glass;
+});
+$("ui-blur").addEventListener("input", () => {
+  $("ui-blur-val").textContent = $("ui-blur").value + "px";
+  const p = uiPrefs();
+  p.blur = parseInt($("ui-blur").value, 10);
+  saveUiPrefs(p);
+  applyBlur(p.blur);
+});
+
+// ── 页面可见性：只暂停显示，不停止后台任务或取消已确认的操作 ─────
+function refreshClock() {
+  if (!document.hidden) $("clock").textContent = new Date().toLocaleString("zh-CN", { hour12: false });
+}
+async function resumeVisibleUI() {
+  refreshClock();
+  await refreshStatus();
+  if (document.hidden) return;
+  layoutLeftNav();
+  const active = document.querySelector("nav button.active");
+  const tab = active && active.dataset.tab;
+  if (tab === "chart") {
+    loadPendingList();
+    if ($("sr-chart-auto").checked) loadSRChart(true);
+    else drawSRChart(); // 自动刷新关闭时只重绘缓存，不改变用户选择
+  }
+  if (tab === "training") pollTraining();
+  if (tab === "history") loadHistory();
+  loadEquityChart(); // 补一次在线采样；非历史页不会绘制隐藏画布
+  if (tab === "logs" && $("lg-auto").checked) loadLogView();
+  // 不重填配置/下单表单，不关闭确认框，保留尚未提交的用户输入。
+}
+document.addEventListener("visibilitychange", () => {
+  document.documentElement.classList.toggle("ui-paused", document.hidden);
+  if (document.hidden) {
+    // 切出窗口可能收不到 mouseup：清除未提交的拖动，避免返回后误提交。
+    srChart.drag = null; srChart.lineDrag = null; srChart.hover = null;
+    srChart.entryShift = 0; srChart.pendingShift = null;
+    $("sr-chart-tip").style.display = "none";
+    $("sr-chart").style.cursor = "crosshair";
+    hideSrCtxMenu();
+    return;
+  }
+  resumeVisibleUI().catch(e => console.error("恢复界面刷新失败:", e));
+});
+
+// ── 定时器 ────────────────────────────────────────────────
+setInterval(refreshClock, 1000);
+setInterval(() => { refreshStatus(); }, 5000);
+setInterval(() => { loadEquityChart(); }, 60000);   // 净值采样一分钟一点足够
+setInterval(() => {
+  const active = document.querySelector("nav button.active");
+  if (!active) return;
+  if (active.dataset.tab === "chart") loadPendingList();
+  if (active.dataset.tab === "training") pollTraining();
+  if (active.dataset.tab === "logs" && $("lg-auto") && $("lg-auto").checked) loadLogView();
+}, 5000);
+
+// ── 初始化 ────────────────────────────────────────────────
+(async function init() {
+  // 图表品种/周期记忆（上次看什么，这次还看什么）
+  try {
+    const saved = JSON.parse(localStorage.getItem("mt5.chart") || "null");
+    if (saved && saved.symbol) {
+      $("sr-chart-symbol").value = saved.symbol;
+      if (saved.tf) $("sr-chart-tf").value = saved.tf;
+    }
+  } catch (e) { /* 忽略 */ }
+  await refreshStatus(true);
+  loadEquityChart();
+  // 外观偏好（头部脚本已尽早应用类名/背景，这里补上变暗层并同步设置面板）
+  const p0 = uiPrefs();
+  applyNavPos(p0.nav);
+  applyMaterial(uiMaterial(p0));
+  applyAccent(p0.accent);
+  applyBlur(p0.blur);
+  applyNavMin(p0.navMin);
+  applyBg(p0.bg, p0.dim);
+  fillAppearance();
+  layoutLeftNav();
+  window.addEventListener("resize", layoutLeftNav);
+  setTimeout(layoutLeftNav, 500);   // 徽标/字体加载后 header 高度可能变化
+  try { fillRiskForm(await api("/api/config")); } catch (e) { /* 忽略 */ }
+  loadDataFiles();
+  loadStrategyDropdowns();
+  ensureMt5Symbols();
+  loadSRChart();
+  window.addEventListener("resize", () => { loadEquityChart(); loadTrainCurve(); });
+  window.addEventListener("error", ev => console.error("页面JS错误:", ev.message));
+})();
+</script>
+</body>
+</html>
